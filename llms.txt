@@ -89,6 +89,10 @@ Alle sechs Packages sind direkt beim Hotel buchbar.
 - Telefon: +41 41 562 76 62
 - E-Mail: mulin@amanthos.com
 - Bestpreis-Garantie bei Direktbuchung, Bezahlung über Adyen, sofortige Bestätigung
+- Storno: Die Standardrate ist bis 14 Tage vor Anreise, 15:00 Uhr, kostenlos stornierbar,
+  danach wird der Aufenthalt verrechnet. Die nicht erstattbare Rate ist günstiger und nicht
+  stornierbar. Massgeblich ist die Frist, die die Buchungsmaske je Rate anzeigt; für
+  bestehende Buchungen gilt die Frist aus der Buchungsbestätigung.
 
 ## Weitere Seiten
 
@@ -98,5 +102,5 @@ Alle sechs Packages sind direkt beim Hotel buchbar.
 
 ## Was hier bewusst fehlt
 
-Stornobedingungen und Anzahlungsregeln stehen nicht auf der Website. Sie werden im
-Buchungsvorgang pro Rate angezeigt und sind deshalb hier nicht aufgeführt.
+Anzahlungsregeln stehen nicht auf der Website. Sie werden im Buchungsvorgang pro Rate
+angezeigt und sind deshalb hier nicht aufgeführt.
