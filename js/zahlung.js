@@ -26,6 +26,8 @@ var KONFIG = {
       text_offen: 'Bitte bezahlen Sie bis {zeit}. Ohne Zahlung wird die Reservierung {frist} Minuten nach der Buchung automatisch storniert.',
       hinweis_offen: 'Falls Sie gerade bezahlt haben, kann die Verarbeitung einen Moment dauern.',
       hinweis_fehler: 'Der Stand liess sich gerade nicht abfragen. Bitte versuchen Sie es erneut oder schreiben Sie uns.',
+      titel_storno_frage: 'Reservierung wirklich stornieren?',
+      text_storno_frage: 'Falls Sie gerade bezahlt haben, stornieren Sie bitte nicht. Es kann einen Moment dauern, bis Ihre Zahlung hier erscheint.',
       titel_storno_laeuft: 'Reservierung wird storniert',
       text_storno_laeuft: 'Bitte einen Moment Geduld, das kann bis zu einer Minute dauern.',
       titel_abgelaufen: 'Die Zahlungsfrist ist abgelaufen',
@@ -33,13 +35,15 @@ var KONFIG = {
       titel_bezahlt: 'Zahlung erfolgreich',
       text_bezahlt: 'Vielen Dank, Ihre Reservierung ist bestätigt. Die Bestätigung erhalten Sie per E-Mail.',
       titel_storniert: 'Reservierung storniert',
-      text_storniert: 'Die Reservierung ist storniert, es ist keine Zahlung eingegangen. Sie können jederzeit neu buchen.',
+      text_storniert: 'Die Reservierung ist storniert. Sie können jederzeit neu buchen. Falls Sie bereits bezahlt haben, schreiben Sie uns bitte.',
       titel_dank: 'Vielen Dank',
       text_dank: 'Sobald Ihre Zahlung bei uns eingegangen ist, erhalten Sie die Bestätigung per E-Mail. Das kann bis zu zwei Stunden dauern.',
       nummer: 'Reservierung',
       knopf_zahlen: 'Jetzt bezahlen',
       knopf_pruefen: 'Status prüfen',
       knopf_storno: 'Reservierung stornieren',
+      knopf_zurueck: 'Zurück',
+      knopf_storno_ja: 'Ich habe nicht bezahlt, stornieren',
       knopf_neu: 'Neu suchen',
       knopf_fertig: 'Schliessen',
       fragen: 'Fragen? Schreiben Sie uns:'
@@ -53,6 +57,8 @@ var KONFIG = {
       text_offen: 'Please pay by {zeit}. Without payment the reservation is cancelled automatically {frist} minutes after booking.',
       hinweis_offen: 'If you have just paid, processing may take a moment.',
       hinweis_fehler: 'We could not check the status right now. Please try again or write to us.',
+      titel_storno_frage: 'Really cancel the reservation?',
+      text_storno_frage: 'If you have just paid, please do not cancel. It can take a moment until your payment shows up here.',
       titel_storno_laeuft: 'Cancelling your reservation',
       text_storno_laeuft: 'Please wait, this can take up to a minute.',
       titel_abgelaufen: 'The time to pay has run out',
@@ -60,13 +66,15 @@ var KONFIG = {
       titel_bezahlt: 'Payment successful',
       text_bezahlt: 'Thank you, your reservation is confirmed. You will receive the confirmation by email.',
       titel_storniert: 'Reservation cancelled',
-      text_storniert: 'The reservation is cancelled, no payment was received. You can book again at any time.',
+      text_storniert: 'The reservation is cancelled. You can book again at any time. If you have already paid, please write to us.',
       titel_dank: 'Thank you',
       text_dank: 'As soon as we have received your payment, you will get the confirmation by email. This can take up to two hours.',
       nummer: 'Reservation',
       knopf_zahlen: 'Pay now',
       knopf_pruefen: 'Check status',
       knopf_storno: 'Cancel reservation',
+      knopf_zurueck: 'Back',
+      knopf_storno_ja: 'I have not paid, cancel',
       knopf_neu: 'Search again',
       knopf_fertig: 'Close',
       fragen: 'Questions? Write to us:'
@@ -80,9 +88,10 @@ var FELDER = ['v', 'res', 'buchung', 'haus', 'link', 'betrag', 'waehrung', 'spra
 var HOSTS = ['eu.adyen.link', 'checkout.adyen.com', 'checkoutshopper-live.adyen.com'];
 var FRIST_MIN = 90;            // danach storniert der Server, steht so im Text
 var ZAHLBAR_MIN = 85;          // so lange bieten wir die Zahlung an, Abstand zum Storno
-var ABFRAGE_MS = 10000;        // Mindestabstand, der Server erlaubt 10 Anfragen je Minute
+var ABFRAGE_MS = 10000;        // Mindestabstand, der Server begrenzt die Anfragen je Minute
 var RUECKKEHR_VERSUCHE = 12;
 var HALTBAR_H = 24;
+var WARTE_MS = 60000;          // laenger warten wir auf keine Antwort, ein Storno braucht rund 30 Sekunden
 var MINUTE_MS = 60000;
 
 // Je Ansicht: Knoepfe, Schliessen erlaubt, Reservierungsnummer und Kontakt zeigen, Farbe.
@@ -90,6 +99,7 @@ var ANSICHTEN = {
   weiterleitung: { knoepfe: ['zahlen'], zu: false, nummer: true, farbe: '#B45309' },
   pruefung: { knoepfe: [], zu: true, nummer: true, farbe: '#B45309' },
   offen: { knoepfe: ['zahlen', 'pruefen', 'storno'], zu: true, nummer: true, kontakt: true, farbe: '#B45309' },
+  storno_frage: { knoepfe: ['zurueck', 'storno_ja'], zu: true, nummer: true, farbe: '#B91C1C' },
   storno_laeuft: { knoepfe: [], zu: false, nummer: true, farbe: '#B45309' },
   abgelaufen: { knoepfe: ['neu'], zu: true, nummer: true, kontakt: true, farbe: '#B91C1C' },
   bezahlt: { knoepfe: ['fertig'], zu: true, nummer: true, farbe: '#047857' },
@@ -174,7 +184,9 @@ function seitenSprache() {
 // Nimmt genau die Felder auf, die im Speicher stehen duerfen; alles Weitere faellt weg.
 function zustand(d) {
   return { v: 1, res: d.res, buchung: d.buchung, haus: d.haus, link: d.link, betrag: d.betrag,
-    waehrung: d.waehrung, sprache: seitenSprache(), zeit: jetzt(), gemeldet: false };
+    waehrung: d.waehrung, sprache: seitenSprache(), gemeldet: false,
+    // Die Frist laeuft ab der Buchung, auch wenn der Link erst spaeter kam.
+    zeit: typeof d.zeit === 'number' && d.zeit < jetzt() ? d.zeit : jetzt() };
 }
 
 function merken(d) {
@@ -253,7 +265,7 @@ function schliessen(ansicht, neu) {
 }
 
 function knopf(name, ansicht, link) {
-  var k = bauen('button', name === 'storno' ? 'amz-storno' : (name === 'pruefen' ? '' : 'amz-haupt'), text('knopf_' + name));
+  var k = bauen('button', name.indexOf('storno') === 0 ? 'amz-storno' : (name === 'pruefen' ? '' : 'amz-haupt'), text('knopf_' + name));
   k.type = 'button';
   k.addEventListener('click', function () {
     if (name === 'zahlen') {
@@ -261,7 +273,9 @@ function knopf(name, ansicht, link) {
       else if (zahlbar()) zurZahlung(stand.link);
       else zeigen('abgelaufen');
     } else if (name === 'pruefen') { abfragen(1); }
-    else if (name === 'storno') { stornieren(); }
+    else if (name === 'storno') { zeigen('storno_frage'); }
+    else if (name === 'storno_ja') { stornieren(); }
+    else if (name === 'zurueck') { offenOderVorbei(null); }
     else { schliessen(ansicht, name === 'neu'); }
   });
   return k;
@@ -332,14 +346,17 @@ function zeigen(ansicht, zusatz) {
 
 function senden(pfad) {
   letzteAbfrage = jetzt();
-  return window.fetch(haken.api + pfad, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reservationId: stand.res, bookingId: stand.buchung }),
-    mode: 'cors'
-  }).then(function (res) {
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return res.json();
+  return new Promise(function (gut, schlecht) {
+    var ende = setTimeout(function () { schlecht(new Error('keine Antwort')); }, WARTE_MS);
+    window.fetch(haken.api + pfad, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reservationId: stand.res, bookingId: stand.buchung }),
+      mode: 'cors'
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (daten) { clearTimeout(ende); gut(daten); }, function (e) { clearTimeout(ende); schlecht(e); });
   });
 }
 

@@ -1749,6 +1749,7 @@ if (confirmBtn) {
         // spaeter denselben Betrag traegt, ohne ihn neu zu berechnen.
         data.total_price = confirmedData.total_price;
         data.currency = confirmedData.currency;
+        data.gebucht_am = new Date().getTime();
         gtmPush('booking_confirmed', confirmedData);
 
         guestForm.querySelector('.form-grid').style.display = 'none';
@@ -1868,17 +1869,34 @@ function resetBookingFlow() {
   if (bb) bb.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+var zurZahlung = false;   // diese Seite hat gebucht, die Maske liegt halb ausgefuellt da
+
+// Nach dem Schliessen des Standes. Wer erst gerade auf die Seite kam, etwa ueber den Link der
+// Stornomail mit vorausgewaehlten Daten, behaelt seine Suche.
+function nachZahlung() {
+  if (!zurZahlung) return;
+  zurZahlung = false;
+  resetBookingFlow();
+}
+
 // Direkt zur Zahlung, im selben Tab (js/zahlung.js). Ohne brauchbaren Link bleibt der
 // Knopf, der einen neuen Link anfordert.
 function goToPayment(paymentLink, email, bookingData) {
   gtmPush('payment_initiated', { booking_id: bookingData.confirmationId });
+  zurZahlung = true;
+  // Fehlt das Modul (nicht geladen, alte Seite im Zwischenspeicher), geht die Zahlung vor.
+  if (!window.amZahlung && /^https:\/\//.test(paymentLink || '')) {
+    window.location.assign(paymentLink);
+    return;
+  }
   var gestartet = window.amZahlung && window.amZahlung.starten({
     res: bookingData.reservationId || '',
     buchung: bookingData.confirmationId || '',
     haus: PROPERTY_ID,
     link: paymentLink,
     betrag: bookingData.total_price,
-    waehrung: bookingData.currency
+    waehrung: bookingData.currency,
+    zeit: bookingData.gebucht_am
   });
   if (!gestartet) showPaymentRetry(bookingData.confirmationId, email, bookingData);
 }
@@ -1966,6 +1984,6 @@ function showPaymentRetry(confirmationId, email, bookingData) {
 }
 
 // Stand einer offenen Zahlung nach der Rueckkehr oder beim naechsten Besuch (js/zahlung.js).
-if (window.amZahlung) window.amZahlung.einrichten({ api: API_BASE, ereignis: gtmPush, zurueck: resetBookingFlow });
+if (window.amZahlung) window.amZahlung.einrichten({ api: API_BASE, ereignis: gtmPush, zurueck: nachZahlung });
 
 })();

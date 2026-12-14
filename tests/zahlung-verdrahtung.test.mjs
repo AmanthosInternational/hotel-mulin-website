@@ -26,7 +26,7 @@ function webseite(opts) {
   return s.laden('js/deeplink.js', 'js/zahlung.js', 'js/booking.js');
 }
 
-async function buchen(buchung, weitere = () => ({ status: 200, daten: {} })) {
+async function buchen(buchung, weitere = () => ({ status: 200, daten: {} }), vorher = () => {}) {
   const s = webseite({
     suche: SUCHE,
     antwort: (pfad, body, nr) => {
@@ -39,6 +39,7 @@ async function buchen(buchung, weitere = () => ({ status: 200, daten: {} })) {
   for (const [id, wert] of [['guest-first', 'Test'], ['guest-last', 'Gast'], ['guest-email', 'gast@example.com'], ['guest-phone', '']]) {
     s.doc.getElementById(id).value = wert;
   }
+  vorher(s);
   s.doc.getElementById('confirmBookingBtn').click();
   await ruhe();
   assert.equal(s.spur.posts[0] && s.spur.posts[0].body.ratePlanId, ERSTES.ratePlanId);
@@ -87,6 +88,39 @@ test('fremder Link oder keiner: Knopf fuer einen neuen Link, keine Navigation, d
     assert.ok(s.spur.posts[1].url.endsWith('/api/payment-link'));
     assert.deepEqual([s.spur.ziele, s.ansicht], [[LINK], 'weiterleitung']);
   }
+});
+
+test('fehlt das Modul, fuehrt der Link trotzdem zur Zahlung, auch der neu angeforderte', async () => {
+  const ohne = (s) => { delete s.fenster.amZahlung; };
+  const s = await buchen({ ...BUCHUNG, paymentLink: LINK }, undefined, ohne);
+  assert.deepEqual([s.spur.ziele, s.dialog], [[LINK], null]);
+  const t = await buchen(BUCHUNG, () => ({ status: 200, daten: { paymentLink: LINK } }), ohne);
+  t.doc.getElementById('retryPaymentBtn').click();
+  await ruhe();
+  assert.deepEqual(t.spur.ziele, [LINK]);
+});
+
+test('Link erst beim zweiten Versuch: die Frist zaehlt ab der Buchung', async () => {
+  const s = await buchen(BUCHUNG, () => ({ status: 200, daten: { paymentLink: LINK } }));
+  const gebucht = s.uhr.t;
+  s.uhr.t += 40 * MINUTE;
+  s.doc.getElementById('retryPaymentBtn').click();
+  await ruhe();
+  assert.equal(s.gemerkt.zeit, gebucht);
+});
+
+test('Link aus der Stornomail: "Neu suchen" laesst die vorausgewaehlte Suche stehen', async () => {
+  const erste = await buchen({ ...BUCHUNG, paymentLink: LINK });
+  erste.uhr.t += 100 * MINUTE;
+  const s = webseite({ lager: erste.lager, uhr: erste.uhr, suche: SUCHE,
+    antwort: (pfad) => ({ status: 200, daten: pfad === '/api/offers' ? ANGEBOTE : { paid: false, reason: 'cancelled' } }) });
+  await ruhe();
+  const maske = () => [s.doc.getElementById('offersGrid').innerHTML + s.doc.getElementById('offersGrid').textContent, s.doc.getElementById('booking').style.display];
+  const vorher = maske();
+  assert.equal(s.ansicht, 'storniert');
+  assert.ok(vorher[0].length > 100);
+  s.knopf('Neu suchen').click();
+  assert.deepEqual([s.dialog, maske()], [null, vorher]);
 });
 
 test('Gratisbuchung bleibt, wie sie war', async () => {
