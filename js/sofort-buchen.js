@@ -231,7 +231,7 @@ function oeffnen(behaelter, auswahl) {
     melden(hinweis, TEXT.fehler, maskenLink(auswahl));
   }
 
-  function antwort(status, daten) {
+  function antwort(status, daten, body) {
     aufAktiv();
     if (status === 201) {
       metaEreignis('booking_confirmed', {});
@@ -247,6 +247,7 @@ function oeffnen(behaelter, auswahl) {
         return melden(hinweis, TEXT.ohneZiel, null, true);
       }
       knopf.textContent = TEXT.weiter;
+      zahlungMerken(ziel, daten, body);
       window.location.href = ziel;
       return;
     }
@@ -312,7 +313,7 @@ function oeffnen(behaelter, auswahl) {
       .then(function (res) {
         return res.json().then(function (d) { return [res.status, d]; }, function () { return [res.status, null]; });
       })
-      .then(function (r) { antwort(r[0], r[1]); }, fehlschlag);
+      .then(function (r) { antwort(r[0], r[1], body); }, fehlschlag);
   }
 
   form.addEventListener('submit', function (ev) {
@@ -322,6 +323,27 @@ function oeffnen(behaelter, auswahl) {
   });
 }
 
+// Offene Zahlung merken (js/zahlung.js), damit "Zurueck" und der naechste Besuch ihren
+// Stand zeigen. Nur Nummern, Link und Betrag; ohne das Modul geht es direkt zur Zahlung.
+function zahlungMerken(ziel, daten, body) {
+  try {
+    window.amZahlung.merken({ res: daten.reservationId, buchung: daten.confirmationId, haus: body.propertyId,
+      link: ziel, betrag: body.totalAmount, waehrung: body.currency });
+  } catch (e) { /* die Zahlung geht vor */ }
+}
+
+// Nach dem Schliessen des Standes ist das Formular wieder frei.
+function freigeben() {
+  sperre = null;
+  if (!aktiv) { return; }
+  aktiv.zu = false;
+  aktiv.knopf.disabled = false;
+  aktiv.knopf.textContent = TEXT.knopf;
+}
+
 window.amSofortBuchen = { oeffnen: oeffnen };
+
+try { window.amZahlung.einrichten({ api: API_BASE, ereignis: metaEreignis, zurueck: freigeben }); }
+catch (e) { /* ohne das Modul bleibt die Seite, wie sie ist */ }
 
 })();
