@@ -102,6 +102,9 @@ h1 { font-family: var(--sf-titel); font-size: clamp(1.7rem, 6vw, 2.5rem); line-h
   border: 1px solid rgba(0,0,0,.2); border-radius: 8px; background: #fff; color: var(--sf-text);
 }
 .sofort-buchen-feld input:focus-visible { outline: 3px solid var(--sf-gruen); outline-offset: 1px; }
+.sofort-buchen-feld input[aria-invalid="true"] { border-color: #b3261e; border-width: 2px; background: #fdf3f2; }
+.sofort-buchen-feldfehler { color: #b3261e; font-size: .88rem; font-weight: 600; }
+.sofort-buchen-feldfehler[hidden] { display: none; }
 .sofort-buchen-preis { font-weight: 700; color: var(--sf-gruen); margin: .25rem 0 0; }
 .sofort-buchen-zahlung { color: var(--sf-leise); font-size: .9rem; margin: 0; }
 .sofort-buchen-knopf {

@@ -21,6 +21,10 @@
  *   K6 (Segment 11): Stornosatz der gewaehlten Rate (amSofort.storno) unter dem Preis,
  *   Zeile Fragen mit dem Telefon aus KONTAKT; Plausible sofort_formular (erster Fokus je
  *   Seitenaufruf), sofort_absenden, sofort_gebucht (step die Rate) und sofort_fehler.
+ *   Befund R8 (14.12.2026): ungueltige Felder tragen aria-invalid und einen Fehlertext am
+ *   Feld (aria-describedby), der Fokus springt auf das erste ungueltige Feld und holt es in
+ *   die Ansicht; dieser Fokus zaehlt nicht als sofort_formular. Hinweise unter dem Knopf
+ *   werden in die Ansicht geholt, damit kein Banner sie verdeckt.
  * Stil: ES5 (var, keine Arrow-Functions), wie booking.js.
  */
 (function () {
@@ -51,12 +55,19 @@ var TEXT = {
   // T4 bis T6 und T8 aus Plan 14.3, freigegeben vom Inhaber am 25.11.2026.
   nonrefSatz: 'Keine kostenlose Stornierung: bei einer Stornierung wird der Aufenthalt verrechnet.',
   flexSatz: 'Kostenlos stornierbar bis ', flexEnde: ' Uhr. Danach wird der Aufenthalt verrechnet.',
-  fragen: 'Fragen? Wir sind gerne für Sie da: '
+  fragen: 'Fragen? Wir sind gerne für Sie da: ',
+  // Fehlertexte am Feld (Befund R8).
+  vornameFehlt: 'Bitte geben Sie Ihren Vornamen ein.',
+  nachnameFehlt: 'Bitte geben Sie Ihren Nachnamen ein.',
+  emailFehlt: 'Bitte geben Sie Ihre E-Mail-Adresse ein.',
+  emailFalsch: 'Bitte prüfen Sie die E-Mail-Adresse, zum Beispiel name@beispiel.ch.'
 };
 var MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober',
   'November', 'Dezember'];
 var frueher = [];  // { b: Behaelter, f: Felder } je Behaelter, damit Angaben ein oeffnen ueberleben
 var fokusGezaehlt = false;
+var autoFokus = false;  // Fokus durch die Pruefung, kein Feldfokus des Gastes
+var formNr = 0;         // eindeutige ids der Fehlertexte je geoeffnetem Formular
 // Seitenweit (Befund E1): 'laeuft' waehrend des POST, nach 201 'weiter' oder 'eingegangen';
 // jedes neu geoeffnete Formular uebernimmt die Sperre, die Antwort gilt dem zuletzt geoeffneten.
 var sperre = null, aktiv = null;
@@ -128,6 +139,11 @@ function metaEreignis(name, daten) {
   catch (e) { /* Messung bricht nie die Buchung */ }
 }
 
+// In die Ansicht holen, wo der Browser es kann; Mitte, damit ein Banner am Rand nichts verdeckt.
+function zeigen(e) {
+  try { if (e && e.scrollIntoView) { e.scrollIntoView({ block: 'center' }); } } catch (x) { /* nur Komfort */ }
+}
+
 function melden(hinweis, text, maske, kontakt) {
   leeren(hinweis);
   hinweis.appendChild(document.createTextNode(text));
@@ -142,6 +158,7 @@ function melden(hinweis, text, maske, kontakt) {
     hinweis.appendChild(verweis(maske, TEXT.maske));
   }
   hinweis.hidden = false;
+  zeigen(hinweis);
 }
 
 function oeffnen(behaelter, auswahl) {
@@ -164,7 +181,8 @@ function oeffnen(behaelter, auswahl) {
   var s = null, id = auswahl.angebot && auswahl.angebot.id, alt = null;
   try { s = window.amSofort.storno(auswahl.offer, new Date()); } catch (e) { s = null; }
   var rate = s && s.art === 'flexibel' ? 'flexibel' : 'nicht_erstattbar';
-  function fokus() { if (!fokusGezaehlt) { fokusGezaehlt = true; zaehle('sofort_formular', id, rate); } }
+  function fokus() { if (!autoFokus && !fokusGezaehlt) { fokusGezaehlt = true; zaehle('sofort_formular', id, rate); } }
+  var nr = ++formNr, meldungen = {};
   for (var i = 0; i < frueher.length; i++) { if (frueher[i].b === behaelter) { alt = frueher[i]; } }
   FELDER.forEach(function (f) {
     var label = el('label', 'sofort-buchen-feld', f.label);
@@ -176,8 +194,15 @@ function oeffnen(behaelter, auswahl) {
     if (alt && alt.f[f.name]) { input.value = alt.f[f.name].value || ''; }
     input.addEventListener('focus', fokus);
     label.appendChild(input);
+    var meldung = el('span', 'sofort-buchen-feldfehler');
+    meldung.setAttribute('id', 'sofort-buchen-' + nr + '-' + f.name + '-fehler');
+    meldung.hidden = true;
+    input.setAttribute('aria-describedby', meldung.getAttribute('id'));
+    input.addEventListener('input', function () { feldOk(input, meldung); });
+    label.appendChild(meldung);
     form.appendChild(label);
     felder[f.name] = input;
+    meldungen[f.name] = meldung;
   });
   if (alt) { alt.f = felder; } else { frueher.push({ b: behaelter, f: felder }); }
   form.appendChild(el('p', 'sofort-buchen-preis', TEXT.preis + betrag(preis.gesamt) + TEXT.preisZusatz));
@@ -234,6 +259,17 @@ function oeffnen(behaelter, auswahl) {
     fehlschlag();
   }
 
+  function feldOk(input, meldung) {
+    input.removeAttribute('aria-invalid');
+    meldung.hidden = true;
+    leeren(meldung);
+  }
+
+  function feldText(name, wert) {
+    if (name === 'email') { return wert ? TEXT.emailFalsch : TEXT.emailFehlt; }
+    return name === 'vorname' ? TEXT.vornameFehlt : TEXT.nachnameFehlt;
+  }
+
   function absenden() {
     var gast = {};
     FELDER.forEach(function (f) {
@@ -241,11 +277,28 @@ function oeffnen(behaelter, auswahl) {
     });
     var pruefung = window.amSofort.pruefeGast(gast);
     var fehler = (pruefung && pruefung.fehler) || [];
+    var erstes = null;
     FELDER.forEach(function (f) {
-      if (fehler.indexOf(f.name) >= 0) { felder[f.name].setAttribute('aria-invalid', 'true'); }
-      else { felder[f.name].removeAttribute('aria-invalid'); }
+      var input = felder[f.name], meldung = meldungen[f.name];
+      if (fehler.indexOf(f.name) >= 0) {
+        input.setAttribute('aria-invalid', 'true');
+        leeren(meldung);
+        meldung.appendChild(document.createTextNode(feldText(f.name, gast[f.name])));
+        meldung.hidden = false;
+        if (!erstes) { erstes = input; }
+      } else { feldOk(input, meldung); }
     });
-    if (!pruefung || !pruefung.gueltig) { zaehle('sofort_fehler', id, 'pflicht'); return melden(hinweis, TEXT.pflicht); }
+    if (!pruefung || !pruefung.gueltig) {
+      zaehle('sofort_fehler', id, 'pflicht');
+      melden(hinweis, TEXT.pflicht);
+      if (erstes) {
+        zeigen(erstes);
+        autoFokus = true;
+        try { erstes.focus(); } catch (x) { /* ohne Fokus bleibt der Fehler am Feld sichtbar */ }
+        autoFokus = false;
+      }
+      return;
+    }
 
     var body = window.amSofort.buchungsBody(auswahl, gast, herkunft(), tracking());
     dies.zu = true; sperre = 'laeuft';
