@@ -1,7 +1,7 @@
 // Ablauf von js/zahlung.js mit gestellter Uhr: Zustaende, Abfragen, Ereignis, Dialog.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eingerichtet, rueckkehr, ruhe, speicher, DATEN, LINK, API, MINUTE } from './zahlung-stub.mjs';
+import { eingerichtet, rueckkehr, ruhe, speicher, DATEN, LINK, API, MINUTE, START } from './zahlung-stub.mjs';
 
 const BEZAHLT = () => ({ status: 200, daten: { paid: true, balance: 0 } });
 const OFFEN = () => ({ status: 200, daten: { paid: false, balance: -472.8 } });
@@ -169,16 +169,61 @@ test('Server meldet Storno: storniert, kein Ereignis, Schliessen vergisst den Zu
   assert.deepEqual([s.dialog, s.gemerkt, s.resets], [null, null, 0]);
 });
 
+// Wer eben bezahlt hat, sieht oft noch "offen": ein Klick allein storniert deshalb nie.
+function stornoBestaetigen(s) {
+  const fragen = s.spur.posts.length;
+  s.knopf(T(s, 'knopf_storno')).click();
+  assert.deepEqual([s.ansicht, s.spur.posts.length], ['storno_frage', fragen]);
+  s.knopf(T(s, 'knopf_storno_ja')).click();
+}
+
+test('Rueckfrage vor dem Storno: Zurueck fuehrt zum offenen Stand, nichts wird gesendet', async () => {
+  const s = await rueckkehr({ suche: '' });
+  s.knopf(T(s, 'knopf_storno')).click();
+  assert.ok(s.dialog.textContent.includes(T(s, 'text_storno_frage')));
+  s.knopf(T(s, 'knopf_zurueck')).click();
+  assert.deepEqual([s.ansicht, s.spur.posts.length], ['offen', 1]);
+  await s.vor(85 * MINUTE);
+  assert.equal(s.ansicht, 'abgelaufen');
+});
+
+test('keine Antwort: nach einer Minute endet das Warten, beim Storno wie bei der Abfrage', async () => {
+  const s = await rueckkehr({ suche: '', antwort: (pfad) => (pfad === '/api/cancel-booking' ? 'offen' : OFFEN()) });
+  stornoBestaetigen(s);
+  await s.vor(59000);
+  assert.equal(s.ansicht, 'storno_laeuft');
+  await s.vor(2000);
+  assert.equal(s.ansicht, 'offen');
+  assert.ok(s.dialog.textContent.includes(T(s, 'hinweis_fehler')));
+  const t = await rueckkehr({ suche: '', antwort: () => 'offen' });
+  await t.vor(61000);
+  assert.equal(t.ansicht, 'offen');
+});
+
+test('storniert behauptet nichts ueber eine Zahlung und nennt den Kontakt', async () => {
+  const s = await rueckkehr({ antwort: () => ({ status: 200, daten: { paid: false, reason: 'cancelled' } }) });
+  assert.ok(!/keine Zahlung/.test(s.dialog.textContent));
+  assert.ok(/bereits bezahlt/.test(s.dialog.textContent) && s.dialog.textContent.includes(s.modul.KONFIG.kontakt));
+});
+
+test('Link erst spaeter geholt: die Frist laeuft ab der Buchung, eine Zeit in der Zukunft zaehlt nicht', () => {
+  const s = eingerichtet();
+  s.modul.starten({ ...DATEN, zeit: START - 40 * MINUTE });
+  assert.equal(s.gemerkt.zeit, START - 40 * MINUTE);
+  s.modul.starten({ ...DATEN, zeit: START + 5 * MINUTE });
+  assert.equal(s.gemerkt.zeit, START);
+});
+
 test('Reservierung stornieren: erst laeuft, dann storniert mit dem Ereignis von heute', async () => {
   const s = await rueckkehr({ suche: '', antwort: (pfad) => (pfad === '/api/cancel-booking' ? 'offen' : OFFEN()) });
-  s.knopf(T(s, 'knopf_storno')).click();
+  stornoBestaetigen(s);
   await ruhe();
   assert.equal(s.ansicht, 'storno_laeuft');
   s.dialog.ausloesen('keydown', { key: 'Escape' });
   assert.equal(s.ansicht, 'storno_laeuft');
 
   const t = await rueckkehr({ suche: '', antwort: STORNO({ cancelled: true }) });
-  t.knopf(T(t, 'knopf_storno')).click();
+  stornoBestaetigen(t);
   await ruhe();
   assert.equal(t.ansicht, 'storniert');
   assert.deepEqual(t.spur.posts[1].body, { reservationId: 'TEST-0001-1', bookingId: 'TEST-0001' });
@@ -189,7 +234,7 @@ test('Reservierung stornieren: erst laeuft, dann storniert mit dem Ereignis von 
 
 test('Storno scheitert: offen mit Hinweis; Server sagt bezahlt: der Zahlungsstand entscheidet', async () => {
   const s = await rueckkehr({ suche: '', antwort: STORNO({ cancelled: false, reason: 'error' }) });
-  s.knopf(T(s, 'knopf_storno')).click();
+  stornoBestaetigen(s);
   await ruhe();
   assert.equal(s.ansicht, 'offen');
   assert.ok(s.dialog.textContent.includes(T(s, 'hinweis_fehler')));
@@ -200,7 +245,7 @@ test('Storno scheitert: offen mit Hinweis; Server sagt bezahlt: der Zahlungsstan
     gefragt += 1;
     return gefragt > 1 ? BEZAHLT() : OFFEN();
   } });
-  t.knopf(T(t, 'knopf_storno')).click();
+  stornoBestaetigen(t);
   await t.vor(10000);
   assert.deepEqual([t.ansicht, t.ereignisse.length], ['bezahlt', 1]);
 });
