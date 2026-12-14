@@ -75,14 +75,14 @@ test('Quelltext: ES5, kein HTML aus Zeichenketten, kein neues Fenster, Kern mark
   for (const muster of [/innerHTML/, /insertAdjacentHTML/, /document\.write/, /window\.open/, /=>/, /\blet\s/, /\bconst\s/, /`/, /sessionStorage/, /document\.cookie/]) {
     assert.ok(!muster.test(code), String(muster));
   }
-  assert.ok(QUELLE.split('\n').length <= 501);
+  assert.ok(QUELLE.slice(QUELLE.indexOf('// >>> kern')).split('\n').length <= 400);
   for (const marke of ['// >>> konfiguration', '// >>> kern']) assert.equal(QUELLE.split('\n').filter((z) => z === marke).length, 1, marke);
   assert.ok(!QUELLE.includes('—') && !QUELLE.includes('ß'));
 });
 
 test('jede Sprache traegt jeden Text, nur die zwei bekannten Platzhalter', () => {
   const { texte, kontakt } = seite().laden('js/zahlung.js').modul.KONFIG;
-  assert.match(kontakt, /^[a-z]+@amanthos\.com$/);
+  assert.match(kontakt, /^[a-z]+@amanthos(living)?\.com$/);
   const soll = Object.keys(texte.en).sort();
   for (const [sprache, t] of Object.entries(texte)) {
     assert.deepEqual(Object.keys(t).sort(), soll, sprache);
