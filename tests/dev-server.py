@@ -35,6 +35,8 @@ Erweiterung aus Segment 0 des Bauplans mulin-sofortbuchung (K5), ebenfalls nur i
   Fehlt ein Double, antwortet die Skript-Adresse mit 404; ohne angebote kommt die echte
   js/sofort-angebote.js (Sammelstelle der Verdrahtung) oder 404. angebote gilt auch direkt
   an der Skript-Adresse (/js/sofort-angebote.js?angebote=leer).
+- POST /api/check-payment und /api/cancel-booking: Zahlungsstand fuer js/zahlung.js,
+  schaltbar mit ?zahlung=offen|bezahlt|storniert|fehler am Aufruf einer Seite.
 - Steuerung aus dem Browser oder per curl:
     GET /__mock                  Zustand (Modi, Zahl der protokollierten Buchungen)
     GET /__mock?antwort=409      setzt die Antwort bis zum naechsten Seitenaufruf
@@ -62,7 +64,8 @@ FIXTURE_K6_ANGEBOTE = ROOT / "tests" / "fixtures" / "sofort-k6-angebote.json"
 FIXTURE_K6_VERTRAUEN = ROOT / "tests" / "fixtures" / "sofort-k6-vertrauen.json"
 SOFORT_HTML = ROOT / "sofortbuchung.html"
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
-STATE = {"fixture": "full", "antwort": "standard", "kern": "", "buchen": "", "angebote": ""}
+STATE = {"fixture": "full", "antwort": "standard", "kern": "", "buchen": "", "angebote": "",
+         "zahlung": "offen"}
 LOG = []
 LOCK = threading.Lock()
 
@@ -124,6 +127,14 @@ ANTWORTEN = {
     "429": (429, {"error": "Online booking is not possible right now. Please contact the hotel."}),
     "500": (500, {"error": "Booking failed (harness)."}),
 }
+# Zahlungsstand fuer js/zahlung.js, schaltbar am Aufruf der Seite mit ?zahlung=; der
+# Stand gilt ab dann fuer alle Abfragen, denn die Rueckkehr traegt den Parameter nicht.
+ZAHLUNG = {
+    "offen": {"paid": False, "balance": -472.8},
+    "bezahlt": {"paid": True, "balance": 0},
+    "storniert": {"paid": False, "reason": "cancelled"},
+    "fehler": {"paid": False, "error": "folio_lookup_failed"},
+}
 DOUBLES = {"sofort-kern": ("kern", "sofort-kern-double.js"),
            "sofort-buchen": ("buchen", "sofort-buchen-double.js")}
 SOFORT_JS = re.compile(r"^/js/(sofort-[a-z0-9-]+)\.js$")
@@ -184,6 +195,9 @@ def seite(query, antwort):
     STATE["kern"] = query.get("kern", [""])[0]
     STATE["buchen"] = query.get("buchen", [""])[0]
     STATE["angebote"] = query.get("angebote", [""])[0]
+    stand = query.get("zahlung", [""])[0]
+    if stand in ZAHLUNG:
+        STATE["zahlung"] = stand
 
 
 def offers(query):
@@ -286,6 +300,11 @@ class Handler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length).decode("utf-8") if length else "{}"
+        if parsed.path == "/api/check-payment":
+            return self.send_json(ZAHLUNG[STATE["zahlung"]])
+        if parsed.path == "/api/cancel-booking":
+            bezahlt = STATE["zahlung"] == "bezahlt"
+            return self.send_json({"cancelled": not bezahlt, "reason": "paid" if bezahlt else ""})
         if parsed.path != "/api/bookings":
             self.send_response(404)
             self.end_headers()
