@@ -104,7 +104,8 @@ class Knoten {
   getAttribute(n) { return n in this.attr ? this.attr[n] : null; }
   removeAttribute(n) { delete this.attr[n]; }
   addEventListener(t, f) { (this.hoerer[t] = this.hoerer[t] || []).push(f); }
-  focus() { this.fokus = true; }
+  focus() { this.fokus = true; (this.hoerer.focus || []).forEach((f) => f.call(this, { type: 'focus', target: this })); }
+  scrollIntoView(o) { this.gescrollt = o || true; }
   ausloesen(t) {
     const ev = { type: t, target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
     (this.hoerer[t] || []).forEach((f) => f.call(this, ev));
@@ -410,4 +411,73 @@ test('ES5-Stil: kein let, const, Arrow, Template-String, class', () => {
   const code = QUELLE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(code, /\blet\s|\bconst\s|=>|`|\bclass\s/);
   assert.equal(QUELLE.includes(String.fromCharCode(0x2014)), false, 'kein Gedankenstrich');
+});
+
+// Befund R8 (Pruefbericht Meta-Kampagne Mulin, 14.12.2026): auf dem Handy mit offenem
+// Einwilligungsbanner stand der Fehlertext hinter dem Banner und die Felder ausserhalb
+// der Ansicht; leeres Absenden aenderte sichtbar nichts. Verlangt: Fehler am Feld, Fokus
+// auf das erste ungueltige Feld, Fehlertext im Sichtbereich, keine Zaehlung als Feldfokus.
+function feldfehler(f, name) {
+  const id = f.felder[name].getAttribute('aria-describedby');
+  assert.ok(id, name + ': aria-describedby gesetzt');
+  const treffer = f.form.alle((k) => k.getAttribute('id') === id);
+  assert.equal(treffer.length, 1, name + ': genau ein Fehlertext zum Feld');
+  return treffer[0];
+}
+
+test('test_leeres_absenden_zeigt_fehler_am_feld_und_fokus_auf_erstes_feld', () => {
+  const ctx = lade();
+  const plausible = [];
+  ctx.win.plausible = (name, o) => { plausible.push([name, o && o.props && o.props.step]); };
+  ctx.win.amSofortBuchen.oeffnen(ctx.behaelter, AUSWAHL);
+  const f = formular(ctx);
+  f.form.ausloesen('submit');
+  assert.equal(ctx.r.posts.length, 0, 'kein POST');
+  for (const name of ['vorname', 'nachname', 'email']) {
+    assert.equal(f.felder[name].getAttribute('aria-invalid'), 'true', name + ' markiert');
+    const t = feldfehler(f, name);
+    assert.equal(t.hidden, false, name + ': Fehlertext sichtbar');
+    assert.ok(t.textContent.length > 10, name + ': Fehlertext nicht leer');
+  }
+  assert.equal(f.felder.telefon.getAttribute('aria-invalid'), null, 'Telefon bleibt frei');
+  assert.equal(f.felder.vorname.fokus, true, 'Fokus auf dem ersten ungueltigen Feld');
+  assert.ok(f.felder.vorname.gescrollt, 'erstes ungueltiges Feld in die Ansicht geholt');
+  assert.ok(!f.felder.nachname.fokus && !f.felder.email.fokus, 'nur ein Feld bekommt den Fokus');
+  assert.deepEqual(plausible, [['sofort_fehler', 'pflicht']], 'der automatische Fokus zaehlt nicht als sofort_formular');
+});
+
+test('test_nur_mail_falsch_fokus_auf_mail_und_gueltige_eingabe_sendet_ab', async () => {
+  const ctx = lade();
+  ctx.win.amSofortBuchen.oeffnen(ctx.behaelter, AUSWAHL);
+  const f = formular(ctx);
+  ausfuellen(f, { ...GAST, email: 'gast-at-example' });
+  f.form.ausloesen('submit');
+  assert.equal(ctx.r.posts.length, 0);
+  assert.equal(f.felder.email.fokus, true, 'Fokus auf der Mail');
+  assert.ok(!f.felder.vorname.fokus, 'gueltiger Vorname bekommt keinen Fokus');
+  assert.equal(feldfehler(f, 'vorname').hidden, true, 'gueltiges Feld ohne Fehlertext');
+  assert.equal(feldfehler(f, 'email').hidden, false);
+  // Korrigiert: Fehler am Feld verschwindet, genau ein POST geht raus.
+  f.felder.email.value = GAST.email;
+  f.felder.email.ausloesen('input');
+  assert.equal(feldfehler(f, 'email').hidden, true, 'Fehlertext weg nach Korrektur');
+  assert.equal(f.felder.email.getAttribute('aria-invalid'), null);
+  f.form.ausloesen('submit');
+  assert.equal(ctx.r.posts.length, 1, 'gueltige Eingabe sendet genau einmal ab');
+  await ctx.r.antworte('201');
+  assert.deepEqual(ctx.nav, [ZAHLUNGSLINK]);
+});
+
+test('test_fehlerhinweis_nach_absenden_wird_in_die_ansicht_geholt', async () => {
+  const { ctx, f } = bereit();
+  f.form.ausloesen('submit');
+  await ctx.r.antworte('500');
+  assert.equal(f.hinweis.hidden, false);
+  assert.ok(f.hinweis.gescrollt, 'Hinweis unter dem Knopf wird in die Ansicht geholt');
+});
+
+test('test_stylesheet_markiert_ungueltige_felder', () => {
+  const css = readFileSync(join(here, '..', 'css', 'sofort.css'), 'utf8');
+  assert.match(css, /\.sofort-buchen-feld input\[aria-invalid="true"\]\s*\{[^}]*border-color/, 'Rahmen fuer ungueltige Felder');
+  assert.match(css, /\.sofort-buchen-feldfehler\s*\{[^}]*color/, 'Stil fuer den Fehlertext am Feld');
 });
