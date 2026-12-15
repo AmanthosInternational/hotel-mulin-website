@@ -45,6 +45,22 @@ Erweiterung aus Segment 0 des Bauplans mulin-sofortbuchung (K5), ebenfalls nur i
     GET /__mock/log              {count, bookings: [{nr, antwort, status, body}]}; im
                                  Body behaelt booker seine Schluessel, jeder nicht leere
                                  Wert ist '<redacted>'
+
+Erweiterung aus der Verdrahtung des Bauplans mulin-gaestecode (K4), Quelle ist die Fixture
+tests/fixtures/gast-api.json. Modi am Seitenaufruf von /, /sofortbuchung oder /gast.html,
+oder ueber /__mock; ohne Angabe ist der Dienst aus und alles wie zuvor:
+    dienst=an         jedes Angebot aus GET /api/offers traegt gast (false); eine Anfrage mit
+                      gastcode bekommt das Feld gastcode und bei ok je nicht erstattbarem
+                      Angebot einen erfundenen Gaestepreis mit gast true (20 Franken darunter).
+                      Die Routen /api/gast/* antworten nach der Fixture, ohne dienst=an mit
+                      deren aus_status
+    urteil=<wert>     Feld gastcode der Angebotsantwort (ok, unbekannt, vergeben, abgelaufen);
+                      ein Wert ausserhalb der Codeform ist immer unbekannt
+    gast=<zustand>    Zustand der Fixture fuer die Routen, die er nennt (etwa schon, eingeloest,
+                      abgelaufen, netzfehler); jede andere Route nimmt ihren ersten Zustand
+    antwort=409-gast  POST /api/bookings lehnt mit einem Fehler zum Gaestecode ab
+- js/gast-seite.js: API_BASE auf gleiche Origin. Der Code der Antwort entsteht zur Laufzeit
+  aus dem Alphabet der Fixture; im Protokoll steht gastcode nur als '<redacted>'.
 """
 import datetime
 import json
@@ -62,10 +78,12 @@ FIXTURE_ANGEBOTE = ROOT / "tests" / "fixtures" / "sofort-angebote.json"
 FIXTURE_K6 = ROOT / "tests" / "fixtures" / "offers-mubrig-k6.json"
 FIXTURE_K6_ANGEBOTE = ROOT / "tests" / "fixtures" / "sofort-k6-angebote.json"
 FIXTURE_K6_VERTRAUEN = ROOT / "tests" / "fixtures" / "sofort-k6-vertrauen.json"
+FIXTURE_GAST = ROOT / "tests" / "fixtures" / "gast-api.json"
 SOFORT_HTML = ROOT / "sofortbuchung.html"
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
 STATE = {"fixture": "full", "antwort": "standard", "kern": "", "buchen": "", "angebote": "",
-         "zahlung": "offen"}
+         "zahlung": "offen", "dienst": "", "urteil": "ok", "gast": ""}
+GAST_MODI = ("dienst", "urteil", "gast")
 LOG = []
 LOCK = threading.Lock()
 
@@ -124,6 +142,7 @@ ANTWORTEN = {
     "201-fremd": (201, dict(OFFEN, paymentLink="https://eu.adyen.link.example.com/PLTESTMOCK")),
     "409": (409, {"error": "This rate is not available for online booking. "
                            "Please search again or contact the hotel."}),
+    "409-gast": (409, {"error": "gastcode_vergeben"}),
     "429": (429, {"error": "Online booking is not possible right now. Please contact the hotel."}),
     "500": (500, {"error": "Booking failed (harness)."}),
 }
@@ -198,6 +217,55 @@ def seite(query, antwort):
     stand = query.get("zahlung", [""])[0]
     if stand in ZAHLUNG:
         STATE["zahlung"] = stand
+    STATE["dienst"] = query.get("dienst", [""])[0]
+    STATE["urteil"] = query.get("urteil", ["ok"])[0]
+    STATE["gast"] = query.get("gast", [""])[0]
+
+
+def gast_api():
+    return json.loads(FIXTURE_GAST.read_text(encoding="utf-8"))
+
+
+def gast_angebote(data, query):
+    # dienst=an: das Zeichen des Dienstes an jedem Angebot, mit gastcode dazu Urteil und Gaestepreis.
+    api = gast_api()
+    for angebot in data["offers"]:
+        angebot["gast"] = False
+    eingabe = query.get("gastcode", [None])[0]
+    if eingabe is None:
+        return
+    wert = eingabe.upper()
+    for zeichen in api["codeform"]["eingabe"]["entfernen"]:
+        wert = wert.replace(zeichen, "")
+    urteile = api["buchungsstrecke"]["angebote"]["antwort"]["gastcode"]
+    urteil = STATE["urteil"] if STATE["urteil"] in urteile else "ok"
+    data["gastcode"] = urteil if re.match(api["codeform"]["muster"], wert) else "unbekannt"
+    if data["gastcode"] != "ok":
+        return
+    for angebot in [a for a in data["offers"] if a.get("category") == "Non-Refundable"]:
+        gast = dict(angebot, gast=True, ratePlanId="MOCK-GASTPREIS-" + angebot["unitGroupId"],
+                    ratePlanCode="MOCK_GASTPREIS", ratePlanName="Mock Gaestepreis")
+        for feld in ("totalGrossAmount", "averagePerNight"):
+            if isinstance(angebot.get(feld), dict):
+                gast[feld] = dict(angebot[feld], amount=round(angebot[feld]["amount"] - 20, 2))
+        data["offers"].append(gast)
+
+
+def gast_antwort(pfad):
+    # (Status, Body) einer Route /api/gast/*; Status None heisst: Verbindung ohne Antwort schliessen.
+    api = gast_api()
+    if STATE["dienst"] != "an":
+        return api["aus_status"], {}
+    zustaende = api["zustaende"]
+    wahl = zustaende.get(STATE["gast"])
+    if not wahl or pfad not in wahl["routen"]:
+        wahl = next(z for z in zustaende.values() if pfad in z["routen"])
+    if wahl["status"] is None or not wahl["antwort"]:
+        return wahl["status"], {}
+    form = api["codeform"]
+    code = form["praefix"] + form["alphabet"][3:3 + form["laenge"] - len(form["praefix"])]
+    bis = (datetime.date.today() + datetime.timedelta(days=365)).isoformat()
+    return wahl["status"], {"status": wahl["antwort"], "code": code, "gueltigBis": bis}
 
 
 def offers(query):
@@ -214,6 +282,8 @@ def offers(query):
         pass
     if modus == "empty":
         data["offers"] = []
+    if STATE["dienst"] == "an":
+        gast_angebote(data, query)
     return data
 
 
@@ -228,6 +298,8 @@ def ohne_gast(body):
     if isinstance(body, dict) and isinstance(body.get("booker"), dict):
         body["booker"] = {k: ("<redacted>" if v not in (None, "") else v)
                           for k, v in body["booker"].items()}
+    if isinstance(body, dict) and body.get("gastcode"):
+        body["gastcode"] = "<redacted>"
     return body
 
 
@@ -266,6 +338,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.fehlt(SOFORT_HTML)
             seite(query, "201")
             return self.send_body(sofort_html(), "text/html; charset=utf-8")
+        if parsed.path in ("/gast", "/gast.html"):
+            seite(query, "standard")
+            return self.send_body((ROOT / "gast.html").read_text(encoding="utf-8"), "text/html; charset=utf-8")
+        if parsed.path == "/js/gast-seite.js":
+            return self.send_body(gleiche_origin((ROOT / "js" / "gast-seite.js").read_text(encoding="utf-8")),
+                                  "text/javascript")
         if parsed.path == "/health":
             return self.send_body('{"status":"ok"}', "application/json")
         if parsed.path == "/api/offers":  # Angebote aus dem Fixture
@@ -276,6 +354,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"error": "unbekannte Antwort", "antworten": sorted(ANTWORTEN)}, 400)
             if wunsch is not None:
                 STATE["antwort"] = wunsch
+            for name in GAST_MODI:
+                if name in query:
+                    STATE[name] = query[name][0]
             if query.get("reset", [""])[0] == "1":
                 with LOCK:
                     del LOG[:]
@@ -305,6 +386,12 @@ class Handler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/cancel-booking":
             bezahlt = STATE["zahlung"] == "bezahlt"
             return self.send_json({"cancelled": not bezahlt, "reason": "paid" if bezahlt else ""})
+        if parsed.path in gast_api()["routen"]:
+            status, antwort = gast_antwort(parsed.path)
+            if status is None:
+                self.close_connection = True
+                return
+            return self.send_json(antwort, status)
         if parsed.path != "/api/bookings":
             self.send_response(404)
             self.end_headers()

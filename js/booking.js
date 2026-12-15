@@ -268,7 +268,13 @@ function getDisplayUnitGroupName(apaleoName) {
 function normalizeOffer(offer) {
   if (!offer) return offer;
   var mapping = getRatePlanMapping(offer);
-  if (mapping) {
+  if (offer.gast === true) {
+    // Gaestepreis: steht beim nicht erstattbaren Preis, mit eigenem Namen und ohne das
+    // Abzeichen eines anderen Plans.
+    offer.category = 'Non-Refundable';
+    offer._displayName = tFallback('booking.rateplan_gast', 'Gästepreis, nicht erstattbar');
+    offer._discountBadge = '';
+  } else if (mapping) {
     if (!offer.category) offer.category = mapping.category;
     offer._displayName = window.t ? window.t(mapping.displayKey) : mapping.displayFallback;
     if (offer._displayName === mapping.displayKey) offer._displayName = mapping.displayFallback;
@@ -290,6 +296,179 @@ function normalizeOffer(offer) {
 // Promo codes validated server-side
 var PROMO_CODES = {};
 var appliedPromo = null;
+
+// ========== GAST-BAUSTEINE (Bauplan mulin-gaestecode, K4) ==========
+// Bausteine aus js/gast-code.js. Alles hier ruht, solange die Angebotsantwort das Feld
+// gast nicht traegt: dann bleibt die Maske, wie sie war, und jeder Code laeuft wie bisher.
+// Ein Gaestecode geht nie in dataLayer, Plausible oder die Konsole.
+var gastDienst = false;   // die letzte Angebotsantwort trug das Feld gast
+var gastGezeichnet = '';  // Sprache, in der Hinweis und Kaestchen stehen
+var gastAnfrage = 0;      // nur die Antwort auf die juengste Abfrage mit Code gilt
+
+function gastBaustein() {
+  try { return window.amGastcode || null; } catch (e) { return null; }
+}
+
+function gastSprache() { return (window.getLang && window.getLang()) || 'de'; }
+
+function gastGemerkt() {
+  var g = gastBaustein();
+  try { return (g && g.felder().gastcode) || null; } catch (e) { return null; }
+}
+
+function gastVergessen() {
+  var g = gastBaustein();
+  try { if (g) g.suchzusatz(''); } catch (e) { /* nichts gemerkt */ }
+}
+
+function traegtGast(offers) {
+  for (var i = 0; i < (offers || []).length; i++) {
+    if (offers[i] && typeof offers[i].gast === 'boolean') return true;
+  }
+  return false;
+}
+
+// Die Codeform entscheidet den Weg, aber nur, solange der Dienst die Bausteine freigibt.
+function gastWeg(code) {
+  var g = gastBaustein();
+  try { return !!(g && gastDienst && selectedOffer && g.form(code)); } catch (e) { return false; }
+}
+
+// Hinweis und Kaestchen ueber dem Buchen-Knopf; ein neues Kaestchen ist nie angekreuzt.
+function gastZeichnen() {
+  var mount = document.getElementById('gastMount');
+  var g = gastBaustein();
+  if (!mount) return;
+  if (!g || !gastDienst) { mount.hidden = true; return; }
+  try {
+    var sprache = gastSprache();
+    if (gastGezeichnet !== sprache) {
+      g.hinweis(document.getElementById('gastHinweis'), sprache);
+      g.kaestchen(document.getElementById('gastKaestchen'), sprache);
+      gastGezeichnet = sprache;
+    }
+    mount.hidden = false;
+  } catch (e) { mount.hidden = true; }
+}
+
+// Nach jeder Auswahl: steht der Gaestepreis, bleiben Code und Meldung sichtbar.
+function gastAuswahl(input, msg) {
+  gastZeichnen();
+  var code = gastDienst && selectedOffer && selectedOffer.gast === true ? gastGemerkt() : null;
+  if (!code) return;
+  if (input) input.value = code;
+  if (msg) {
+    msg.textContent = gastBaustein().meldung('ok', gastSprache());
+    msg.style.color = '#059669';
+  }
+}
+
+function gastSteht() {
+  for (var i = 0; i < currentOffers.length; i++) {
+    if (currentOffers[i].gast === true) return true;
+  }
+  return false;
+}
+
+// Der Code gilt, aber diese Suche hat keinen Gaestepreis: dann stehen die Regeln der Geltung da.
+function gastGeltung(sprache) {
+  try {
+    var T = window.amGastTexte;
+    return T.text('geltungTitel', sprache) + ': ' + T.geltung(sprache).join(' ');
+  } catch (e) { return ''; }
+}
+
+function suchQuery() {
+  var teile = [];
+  Object.keys(searchParams).forEach(function (k) {
+    teile.push(encodeURIComponent(k) + '=' + encodeURIComponent(searchParams[k]));
+  });
+  return teile.join('&');
+}
+
+// Angebote der Antwort uebernehmen und die Auswahl halten: dasselbe Zimmer mit denselben
+// Bedingungen. Der Gaestepreis ersetzt nur den nicht erstattbaren Preis, nie den flexiblen.
+function gastUebernehmen(data) {
+  var alt = selectedOffer, ziel = -1, gleich = -1, art = -1;
+  currentOffers = (data.offers || []).map(normalizeOffer);
+  if (!currentOffers.length) { fetchOffers(); return -1; }
+  for (var i = 0; i < currentOffers.length; i++) {
+    var o = currentOffers[i];
+    if (o.unitGroupId !== alt.unitGroupId) continue;
+    if (o.gast === true) {
+      if (alt.category === 'Non-Refundable' && ziel < 0) ziel = i;
+      continue;
+    }
+    if (o.ratePlanId === alt.ratePlanId) gleich = i;
+    if (o.category === alt.category && art < 0) art = i;
+  }
+  if (ziel < 0) ziel = gleich >= 0 ? gleich : art;
+  renderOffers({ offers: currentOffers, nights: data.nights || getBookingNights(), adults: searchParams.adults,
+    arrival: searchParams.arrival, departure: searchParams.departure });
+  selectedOffer = ziel >= 0 ? currentOffers[ziel] : null;
+  if (deepLinkOfferIndex >= 0) deepLinkOfferIndex = ziel;
+  offersGrid.querySelectorAll('.offer-card').forEach(function (card) {
+    card.classList.toggle('selected', parseInt(card.getAttribute('data-index')) === ziel);
+  });
+  if (!selectedOffer && guestForm) guestForm.style.display = 'none';
+  return ziel;
+}
+
+// Der Code oeffnet keinen Rabatt auf der Seite, sondern einen eigenen Preis in der
+// Angebotsantwort: also die Suche mit dem Code wiederholen und das Ergebnis zeigen.
+function gastcodeEinloesen(code, msg) {
+  var g = gastBaustein();
+  var nr = ++gastAnfrage;
+  var zuvor = gastGemerkt();  // ein frueher bestaetigter Code gilt weiter, wenn die Abfrage scheitert
+  msg.textContent = tFallback('booking.promo_checking', 'Wird geprüft...');
+  msg.style.color = 'var(--color-text-muted)';
+  fetch(API_BASE + '/api/offers?' + suchQuery() + g.suchzusatz(code), { mode: 'cors' })
+  .then(function (res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  })
+  .then(function (data) {
+    if (nr !== gastAnfrage || !selectedOffer) return;
+    var sprache = gastSprache();
+    var gilt = data.gastcode === 'ok';
+    var text = g.meldung(data.gastcode, sprache);
+    if (!text) throw new Error('Antwort ohne Urteil zum Code');
+    if (!gilt) gastVergessen();
+    appliedPromo = null;
+    if (gastUebernehmen(data) < 0) return;
+    var regeln = gilt && !gastSteht() ? gastGeltung(sprache) : '';
+    msg.textContent = regeln || text;
+    msg.style.color = !gilt ? 'var(--color-error)' : (regeln ? 'var(--color-text-muted)' : '#059669');
+    updatePriceDisplay();
+  })
+  .catch(function () {
+    if (nr !== gastAnfrage) return;
+    try { g.suchzusatz(zuvor || ''); } catch (e) { /* nichts gemerkt */ }
+    msg.textContent = tFallback('booking.error_connection', 'Verbindungsfehler. Bitte versuchen Sie es erneut.');
+    msg.style.color = 'var(--color-error)';
+  });
+}
+
+// Zusatz fuer den Buchungsbody: das Kaestchen, und der Code nur mit dem Gaestepreis,
+// den er geoeffnet hat.
+function gastFelder(payload) {
+  var g = gastBaustein();
+  if (!g || !gastDienst) return;
+  try {
+    var f = g.felder();
+    if (typeof f.newsletter === 'boolean') payload.newsletter = f.newsletter;
+    if (f.gastcode && selectedOffer && selectedOffer.gast === true) payload.gastcode = f.gastcode;
+  } catch (e) { /* nie die Buchung brechen */ }
+}
+
+// Fehler der Buchung zum Gaestecode als Satz fuer den Gast, nie als Kennung.
+function gastFehler(fehler) {
+  var m = /^gastcode_([a-z]+)$/.exec(String(fehler || ''));
+  if (!m) return '';
+  var g = gastBaustein(), text = '';
+  try { text = g ? (g.meldung(m[1], gastSprache()) || g.meldung('unbekannt', gastSprache())) : ''; } catch (e) { text = ''; }
+  return text || tFallback('booking.error_booking_failed', 'Buchung fehlgeschlagen. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.');
+}
 
 // Upsell add-ons configuration
 var UPSELL_ITEMS = [
@@ -400,6 +579,7 @@ document.addEventListener('languageChanged', function () {
         renderOffers({ offers: currentOffers, nights: getBookingNights(), adults: searchParams.adults, arrival: searchParams.arrival, departure: searchParams.departure });
       }
     }
+    if (selectedOffer) gastZeichnen();
     if (typeof syncInputs === 'function') syncInputs();
   } catch (e) {}
 });
@@ -1110,6 +1290,9 @@ function fetchOffers() {
   if (guestForm) guestForm.style.display = 'none';
   if (bookingStatus) bookingStatus.style.display = 'none';
   selectedOffer = null;
+  gastAnfrage++;
+  gastDienst = false;
+  gastVergessen();
   showSkeletonCards();
 
   setTimeout(function () {
@@ -1137,6 +1320,7 @@ function fetchOffers() {
   .then(function (data) {
     offersLoading.style.display = 'none';
     currentOffers = (data.offers || []).map(normalizeOffer);
+    gastDienst = traegtGast(data.offers);
     var viewData = {
       location: 'Hotel Mulin',
       offer_count: currentOffers.length,
@@ -1415,6 +1599,7 @@ function selectOffer(index) {
   if (promoMsg) promoMsg.textContent = '';
   var promoInp = document.getElementById('promoCodeInput');
   if (promoInp) promoInp.value = '';
+  gastAuswahl(promoInp, promoMsg);
   updatePriceDisplay();
   renderUpsells();
 
@@ -1518,6 +1703,7 @@ function applyPromoCode() {
   if (!input || !msg) return;
   var code = input.value.trim().toUpperCase();
   if (!code) { msg.textContent = window.t ? window.t('booking.promo_enter') : 'Bitte geben Sie einen Promo-Code ein.'; msg.style.color = 'var(--color-error)'; return; }
+  if (gastWeg(code)) { gastcodeEinloesen(code, msg); return; }
   msg.textContent = window.t ? window.t('booking.promo_checking') : 'Wird geprüft...';
   msg.style.color = 'var(--color-text-muted)';
   fetch(API_BASE + '/api/validate-promo', {
@@ -1706,6 +1892,7 @@ if (confirmBtn) {
     // bezeichner, keine Personendaten, deshalb haengen sie nicht am Consent.
     if (deepLink && deepLink.source) payload.bookingSource = deepLink.source;
     if (deepLink && deepLink.campaign) payload.campaign = deepLink.campaign;
+    gastFelder(payload);
 
     // Klick-IDs mitschicken, damit der Server die Buchung der Anzeige
 
@@ -1756,6 +1943,8 @@ if (confirmBtn) {
         guestForm.querySelector('.form-actions').style.display = 'none';
         var promoSection = guestForm.querySelector('.promo-code-section');
         if (promoSection) promoSection.style.display = 'none';
+        var gastMount = document.getElementById('gastMount');
+        if (gastMount) gastMount.hidden = true;
 
         if (data.paymentRequired === false) {
           showFreeBookingConfirmation(data.confirmationId, email);
@@ -1766,7 +1955,7 @@ if (confirmBtn) {
         }
       } else {
         gtmPush('booking_error', { error_message: data.error || 'Booking failed', step: 'confirm_booking' });
-        showStatus('error', data.error || (window.t ? window.t('booking.error_booking_failed') : 'Buchung fehlgeschlagen. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.'));
+        showStatus('error', gastFehler(data.error) || data.error || (window.t ? window.t('booking.error_booking_failed') : 'Buchung fehlgeschlagen. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.'));
       }
     })
     .catch(function (err) {
@@ -1846,6 +2035,7 @@ function resetBookingFlow() {
   currentOffers = [];
   appliedPromo = null;
   selectedUpsells = {};
+  gastVergessen();
   if (guestForm) guestForm.style.display = 'none';
   if (offersGrid) offersGrid.innerHTML = '';
   if (bookingSection) bookingSection.style.display = 'none';

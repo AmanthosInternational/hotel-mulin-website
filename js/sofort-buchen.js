@@ -25,6 +25,10 @@
  *   Feld (aria-describedby), der Fokus springt auf das erste ungueltige Feld und holt es in
  *   die Ansicht; dieser Fokus zaehlt nicht als sofort_formular. Hinweise unter dem Knopf
  *   werden in die Ansicht geholt, damit kein Banner sie verdeckt.
+ *   Bauplan mulin-gaestecode (K4): traegt das gewaehlte Angebot das Feld gast, stehen der
+ *   Hinweis und das Kaestchen zum Newsletter aus js/gast-code.js ueber dem Knopf, und der
+ *   Body bekommt newsletter (der Haken dieses Formulars) und einen gemerkten gastcode.
+ *   Ohne das Feld bleibt das Formular, wie es war.
  * Stil: ES5 (var, keine Arrow-Functions), wie booking.js.
  */
 (function () {
@@ -144,6 +148,15 @@ function zeigen(e) {
   try { if (e && e.scrollIntoView) { e.scrollIntoView({ block: 'center' }); } } catch (x) { /* nur Komfort */ }
 }
 
+// Bausteine zum Gaestecode nur, wenn das Angebot das Feld gast traegt (das Backend setzt
+// es, solange der Dienst laeuft) und js/gast-code.js geladen ist.
+function gastBaustein(auswahl) {
+  try {
+    var o = auswahl && auswahl.offer;
+    return (window.amGastcode && o && typeof o.gast === 'boolean') ? window.amGastcode : null;
+  } catch (e) { return null; }
+}
+
 function melden(hinweis, text, maske, kontakt) {
   leeren(hinweis);
   hinweis.appendChild(document.createTextNode(text));
@@ -208,6 +221,17 @@ function oeffnen(behaelter, auswahl) {
   form.appendChild(el('p', 'sofort-buchen-preis', TEXT.preis + betrag(preis.gesamt) + TEXT.preisZusatz));
   form.appendChild(el('p', 'sofort-buchen-storno', stornoSatz(s)));
   form.appendChild(el('p', 'sofort-buchen-zahlung', TEXT.zahlung));
+  // Ein neues Kaestchen ist nie angekreuzt, auch nicht nach erneutem oeffnen.
+  var baustein = gastBaustein(auswahl), haken = null;
+  if (baustein) {
+    try {
+      var gastHinweis = el('div', 'sofort-buchen-gast'), gastKaestchen = el('div', 'sofort-buchen-gast');
+      baustein.hinweis(gastHinweis, 'de');
+      haken = baustein.kaestchen(gastKaestchen, 'de');
+      form.appendChild(gastHinweis);
+      form.appendChild(gastKaestchen);
+    } catch (e) { baustein = null; haken = null; }
+  }
   var knopf = el('button', 'sofort-buchen-knopf', TEXT.knopf);
   knopf.setAttribute('type', 'submit');
   form.appendChild(knopf);
@@ -302,6 +326,11 @@ function oeffnen(behaelter, auswahl) {
     }
 
     var body = window.amSofort.buchungsBody(auswahl, gast, herkunft(), tracking());
+    if (baustein) {
+      if (haken) { body.newsletter = haken.checked === true; }
+      try { if (baustein.felder().gastcode) { body.gastcode = baustein.felder().gastcode; } }
+      catch (e) { /* ohne Code buchen */ }
+    }
     dies.zu = true; sperre = 'laeuft';
     knopf.disabled = true;
     knopf.textContent = TEXT.laeuft;
