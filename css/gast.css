@@ -36,7 +36,8 @@ a { color: var(--gs-gruen); }
 .gs-sprache button[aria-pressed="true"] { background: #fff; color: var(--gs-dunkel); }
 .gs-sprache button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
-.gs-haupt { max-width: 680px; margin: 0 auto; padding: 1.5rem 16px 2.5rem; display: grid; gap: 1.5rem; }
+.gs-haupt { max-width: 680px; margin: 0 auto; padding: 1.5rem 16px 2.5rem; }
+#gast { display: grid; gap: 1.5rem; }
 
 .gs-block {
   background: #fff; border: 1px solid var(--gs-rand); border-radius: 12px;
