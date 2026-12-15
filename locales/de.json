@@ -233,6 +233,7 @@
     "rateplan_nonrefbb_ibe": "Treuepreis, nicht erstattbar",
     "rateplan_standardbb_ibe": "Standardpreis, kostenlos stornierbar",
     "rateplan_loyalty_badge": "11% Treuerabatt",
+    "rateplan_gast": "Gästepreis, nicht erstattbar",
     "searching": "Verfügbarkeit wird geprüft...",
     "guest_details": "Ihre Angaben",
     "first_name": "Vorname *",
