@@ -1,0 +1,90 @@
+/* Seite /gast (Bauplan mulin-gaestecode, Segment 3). Eigenes Stylesheet wie css/sofort.css:
+   Schriften und Farben der Startseite, Handy zuerst, schlicht. */
+@font-face{font-family:'Inter';font-style:normal;font-weight:400 700;font-display:swap;src:url(../assets/fonts/Inter.woff2) format('woff2')}
+@font-face{font-family:'Playfair Display';font-style:normal;font-weight:400 700;font-display:swap;src:url(../assets/fonts/PlayfairDisplay.woff2) format('woff2')}
+
+:root {
+  --gs-gruen: #2F4A3C;
+  --gs-dunkel: #22302a;
+  --gs-grund: #FAF8F5;
+  --gs-grund-alt: #F2EDE6;
+  --gs-text: #2C2C2C;
+  --gs-leise: #5D5C58;
+  --gs-rand: rgba(0,0,0,.08);
+  --gs-fehler: #b3261e;
+  --gs-schrift: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --gs-titel: 'Playfair Display', Georgia, 'Times New Roman', serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; font-family: var(--gs-schrift); color: var(--gs-text); background: var(--gs-grund);
+  line-height: 1.6; overflow-wrap: break-word;
+}
+img { display: block; max-width: 100%; }
+a { color: var(--gs-gruen); }
+[hidden] { display: none !important; }
+
+.gs-kopf { background: var(--gs-dunkel); padding: .85rem 16px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.gs-logo img { height: 40px; width: auto; }
+.gs-sprache { display: flex; gap: .35rem; }
+.gs-sprache button {
+  font: inherit; font-size: .85rem; font-weight: 600; min-width: 44px; min-height: 44px; padding: 0 .6rem;
+  border: 1px solid rgba(255,255,255,.5); border-radius: 999px; background: transparent; color: #fff; cursor: pointer;
+}
+.gs-sprache button[aria-pressed="true"] { background: #fff; color: var(--gs-dunkel); }
+.gs-sprache button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+.gs-haupt { max-width: 680px; margin: 0 auto; padding: 1.5rem 16px 2.5rem; display: grid; gap: 1.5rem; }
+
+.gs-block {
+  background: #fff; border: 1px solid var(--gs-rand); border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.06); padding: 1.25rem; margin: 0;
+}
+h1 { font-family: var(--gs-titel); font-size: clamp(1.7rem, 6vw, 2.3rem); line-height: 1.2; margin: 0 0 .75rem; }
+.gs-untertitel { font-family: var(--gs-titel); font-size: 1.25rem; line-height: 1.3; margin: 0 0 .5rem; }
+.gs-text { color: var(--gs-leise); margin: 0 0 .75rem; }
+
+.gs-meldung { margin: 1rem 0; padding: .75rem 1rem; background: var(--gs-grund-alt); border-left: 4px solid var(--gs-gruen); border-radius: 8px; }
+.gs-code {
+  margin: 0 0 1rem; padding: .9rem 1rem; text-align: center; font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: clamp(1.4rem, 7vw, 2rem); font-weight: 700; letter-spacing: .14em; color: var(--gs-gruen);
+  border: 2px dashed var(--gs-gruen); border-radius: 10px; background: var(--gs-grund); user-select: all;
+}
+
+.gs-geltung { margin: 1rem 0; padding: 1rem; background: var(--gs-grund); border-radius: 10px; }
+.gs-geltung ul { margin: 0; padding-left: 1.2rem; }
+.gs-geltung li { margin: .2rem 0; font-size: .95rem; }
+
+.gs-form { display: grid; gap: .9rem; margin-top: 1rem; }
+.gs-feld { display: grid; gap: .3rem; font-size: .92rem; font-weight: 600; }
+.gs-feld input {
+  font: inherit; font-size: 1rem; font-weight: 400; width: 100%; min-height: 44px; padding: .6rem .75rem;
+  border: 1px solid rgba(0,0,0,.25); border-radius: 8px; background: #fff; color: var(--gs-text);
+}
+.gs-feld input:focus-visible { outline: 3px solid var(--gs-gruen); outline-offset: 1px; }
+.gs-feld input[aria-invalid="true"] { border-color: var(--gs-fehler); border-width: 2px; background: #fdf3f2; }
+.gs-feldfehler { color: var(--gs-fehler); font-size: .88rem; font-weight: 600; }
+
+.gs-knoepfe { display: grid; gap: .6rem; }
+.gs-knopf {
+  font: inherit; font-weight: 700; width: 100%; min-height: 48px; padding: .8rem 1.25rem; border: 0;
+  border-radius: 999px; background: var(--gs-gruen); color: #fff; cursor: pointer;
+}
+.gs-knopf:hover { background: var(--gs-dunkel); }
+.gs-knopf:disabled { opacity: .6; cursor: wait; }
+.gs-knopf:focus-visible { outline: 3px solid var(--gs-dunkel); outline-offset: 2px; }
+.gs-knopf-leise { background: #fff; color: var(--gs-gruen); box-shadow: inset 0 0 0 1px var(--gs-gruen); }
+.gs-knopf-leise:hover { background: var(--gs-grund-alt); }
+
+.gs-fuss { text-align: center; font-size: .88rem; color: var(--gs-leise); padding: 0 16px 2.5rem; }
+.gs-fuss a { display: inline-block; margin: .25rem .6rem; }
+
+@media (min-width: 640px) {
+  .gs-kopf { padding: 1rem 24px; }
+  .gs-haupt { padding-top: 2.5rem; }
+  .gs-block { padding: 2rem 2.25rem; }
+  .gs-knopf { width: auto; justify-self: start; }
+  .gs-knoepfe { grid-template-columns: auto auto; justify-content: start; }
+}

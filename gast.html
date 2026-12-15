@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Seite /gast (Bauplan mulin-gaestecode, Segment 3, K4): Anmeldung zu den Neuigkeiten
+       des Hauses, Bestaetigung mit Gaestecode, Widerspruch und Loeschwunsch. Nicht im Index,
+       nicht in der Sitemap, ohne Messung und ohne fremde Skripte; die Seite sendet erst auf
+       einen Klick (js/gast-seite.js). Texte de und en in js/gast-texte.js. -->
+  <title>Neuigkeiten vom Hotel Mulin | Hotel Mulin Brigels</title>
+  <meta name="description" content="Hotel Mulin Brigels: Anmeldung zu den Neuigkeiten des Hauses, Abmeldung und Löschwunsch.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="X-Content-Type-Options" content="nosniff">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://amanthos-website-api.onrender.com; base-uri 'none'; form-action 'none'">
+
+  <link rel="stylesheet" href="./css/gast.css?v=20261215gast">
+  <link rel="icon" type="image/png" href="./assets/images/logo-white.png">
+  <meta name="theme-color" content="#22302a">
+</head>
+<body>
+  <header class="gs-kopf">
+    <a href="./" class="gs-logo"><img src="./assets/images/logo-white.png" alt="Hotel Mulin Brigels"></a>
+    <div class="gs-sprache" id="gastSprache"></div>
+  </header>
+
+  <main class="gs-haupt">
+    <div id="gast"></div>
+    <noscript>
+      <p class="gs-block">Diese Seite braucht JavaScript. Zum Abmelden oder Löschen Ihrer Angaben schreiben Sie uns an <a href="mailto:mulin@amanthos.com">mulin@amanthos.com</a>.</p>
+    </noscript>
+  </main>
+
+  <footer class="gs-fuss">
+    <a href="./">Startseite</a>
+    <a href="./impressum.html">Impressum</a>
+    <a href="./datenschutz.html">Datenschutz</a>
+  </footer>
+
+  <script src="./js/gast-texte.js?v=20261215gast" defer></script>
+  <script src="./js/gast-seite.js?v=20261215gast" defer></script>
+</body>
+</html>
