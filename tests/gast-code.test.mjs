@@ -288,10 +288,16 @@ test('die Bausteine schreiben nichts in die Konsole', () => {
   assert.deepEqual(konsole, []);
 });
 
-test('js/gast-code.js ist noch nirgends eingebunden (Verdrahtung)', () => {
+test('js/gast-code.js ist nur in die zwei Buchungsseiten eingebunden, nach den Texten', () => {
   const seiten = readdirSync(root).filter((d) => d.endsWith('.html'));
-  assert.ok(seiten.includes('index.html'));
-  for (const s of seiten) assert.ok(!lies(s).includes('gast-code.js'), s);
+  const mit = seiten.filter((s) => lies(s).includes('gast-code.js')).sort();
+  assert.deepEqual(mit, ['index.html', 'sofortbuchung.html']);
+  for (const s of mit) {
+    const html = lies(s);
+    assert.match(html, /js\/gast-texte\.js\?v=\w+" defer><\/script>\s*<script src="\.\/js\/gast-code\.js\?v=\w+" defer><\/script>/, s);
+    // css/gast.css gehoert der Seite /gast allein (globale Selektoren).
+    assert.doesNotMatch(html, /<link[^>]+css\/gast\.css/, s);
+  }
 });
 
 test('kein Wert in Codeform in den Dateien des Segments (nur die Fixture nennt die Form)', () => {
