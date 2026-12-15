@@ -135,13 +135,22 @@ function adresse(name) {
   return null;
 }
 
-function meldung(block, text) {
+// Bei Dienst aus und Netzfehler fuehrt ein Link zur Adresse des Hauses (Datenschutzerklaerung, Ziffer 1).
+function meldung(block, text, kontakt) {
   var m = el('p', 'gs-meldung');
   m.setAttribute('role', 'alert');
   m.hidden = !text;
   if (text) { m.appendChild(document.createTextNode(text)); }
+  if (text && kontakt) {
+    var a = el('a', '', T.text('kontakt', sprache));
+    a.setAttribute('href', './datenschutz.html');
+    m.appendChild(document.createTextNode(' '));
+    m.appendChild(a);
+  }
   block.appendChild(m);
 }
+
+function mitKontakt(z) { return z === 'dienst_aus' || z === 'netzfehler'; }
 
 function geltung(block, bis) {
   var box = el('div', 'gs-geltung');
@@ -161,7 +170,7 @@ function zeichneOben() {
     block.appendChild(el('p', 'gs-text', T.text(p.token ? 'tokenEinleitung' : 'einleitung', sprache)));
     block.appendChild(el('p', 'gs-text', T.text('dank', sprache)));
   }
-  meldung(block, z ? T.text(z, sprache) : '');
+  meldung(block, z ? T.text(z, sprache) : '', mitKontakt(z));
   if (z === 'code' || z === 'schon') { block.appendChild(el('p', 'gs-code', oben.daten.code)); }
   if (z !== 'eingeloest' && z !== 'angenommen') { geltung(block, z === 'code' || z === 'schon' ? oben.daten.gueltigBis : null); }
   var form = el('form', 'gs-form');
@@ -242,7 +251,7 @@ function zeichneUnten() {
   });
   form.appendChild(reihe);
   block.appendChild(form);
-  meldung(block, text);
+  meldung(block, text, mitKontakt(z));
   return block;
 }
 
