@@ -1,0 +1,178 @@
+{
+  "plan": "mulin-gaestecode",
+  "version": 1,
+  "methode": "POST",
+  "inhalt": "application/json",
+  "aus_status": 404,
+  "codeform": {
+    "muster": "^MU[2-9A-HJ-NP-Z]{8}$",
+    "praefix": "MU",
+    "alphabet": "23456789ABCDEFGHJKLMNPQRSTUVWXYZ",
+    "laenge": 10,
+    "eingabe": {
+      "gross": true,
+      "entfernen": [
+        " ",
+        "-"
+      ]
+    }
+  },
+  "quellen": [
+    "altgast",
+    "eigengast",
+    "website",
+    "checkin",
+    "buchung"
+  ],
+  "sprachen": [
+    "de",
+    "en"
+  ],
+  "kennung_muster": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+  "datum_muster": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+  "routen": {
+    "/api/gast/anmelden": {
+      "felder": {
+        "email": "text",
+        "quelle": "quelle",
+        "sprache": "sprache"
+      },
+      "antworten": {
+        "202": {}
+      }
+    },
+    "/api/gast/bestaetigen": {
+      "felder": {
+        "token": "text",
+        "kennung": "kennung"
+      },
+      "einer_von": [
+        "token",
+        "kennung"
+      ],
+      "antworten": {
+        "200": {
+          "status": [
+            "code",
+            "schon",
+            "eingeloest"
+          ],
+          "code": "codeform",
+          "gueltigBis": "datum"
+        },
+        "404": {},
+        "410": {}
+      }
+    },
+    "/api/gast/widerspruch": {
+      "felder": {
+        "kennung": "kennung",
+        "email": "text",
+        "loeschen": "wahrheitswert"
+      },
+      "einer_von": [
+        "kennung",
+        "email"
+      ],
+      "antworten": {
+        "200": {}
+      }
+    }
+  },
+  "buchungsstrecke": {
+    "angebote": {
+      "methode": "GET",
+      "pfad": "/api/offers",
+      "parameter": {
+        "gastcode": "text"
+      },
+      "antwort": {
+        "gastcode": [
+          "ok",
+          "unbekannt",
+          "vergeben",
+          "abgelaufen"
+        ]
+      },
+      "angebot": {
+        "gast": true
+      }
+    },
+    "buchung": {
+      "methode": "POST",
+      "pfad": "/api/bookings",
+      "felder": {
+        "gastcode": "text",
+        "newsletter": "wahrheitswert"
+      }
+    }
+  },
+  "zustaende": {
+    "angenommen": {
+      "routen": [
+        "/api/gast/anmelden"
+      ],
+      "status": 202,
+      "antwort": null
+    },
+    "code": {
+      "routen": [
+        "/api/gast/bestaetigen"
+      ],
+      "status": 200,
+      "antwort": "code"
+    },
+    "schon": {
+      "routen": [
+        "/api/gast/bestaetigen"
+      ],
+      "status": 200,
+      "antwort": "schon"
+    },
+    "eingeloest": {
+      "routen": [
+        "/api/gast/bestaetigen"
+      ],
+      "status": 200,
+      "antwort": "eingeloest"
+    },
+    "unbekannt": {
+      "routen": [
+        "/api/gast/bestaetigen"
+      ],
+      "status": 404,
+      "antwort": null
+    },
+    "abgelaufen": {
+      "routen": [
+        "/api/gast/bestaetigen"
+      ],
+      "status": 410,
+      "antwort": null
+    },
+    "widerspruch": {
+      "routen": [
+        "/api/gast/widerspruch"
+      ],
+      "status": 200,
+      "antwort": null
+    },
+    "dienst_aus": {
+      "routen": [
+        "/api/gast/anmelden",
+        "/api/gast/widerspruch"
+      ],
+      "status": 404,
+      "antwort": null
+    },
+    "netzfehler": {
+      "routen": [
+        "/api/gast/anmelden",
+        "/api/gast/bestaetigen",
+        "/api/gast/widerspruch"
+      ],
+      "status": null,
+      "antwort": null
+    }
+  }
+}
