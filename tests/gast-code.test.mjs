@@ -98,10 +98,10 @@ test('schon vergeben nennt den Ausweg: offene Buchung ueber den Link in der Mail
   assert.match(en, /try again once the open booking has expired/);
 });
 
-test('Dienst aus und Netzfehler nennen einen Weg ohne die Seite (Postfach des Hauses)', () => {
+test('Dienst aus und Netzfehler nennen einen Weg ohne die Seite (Adresse in Ziffer 1 der Datenschutzerklaerung)', () => {
   const { win } = lade();
   for (const s of API.sprachen) {
-    for (const z of ['dienst_aus', 'netzfehler']) assert.match(win.amGastTexte.text(z, s), /mulin@amanthos\.com/, z + s);
+    for (const z of ['dienst_aus', 'netzfehler']) assert.match(win.amGastTexte.text(z, s), /(Ziffer|section) 1/, z + s);
   }
 });
 
@@ -299,10 +299,11 @@ test('kein Wert in Codeform in den Dateien des Segments (nur die Fixture nennt d
   const dateien = ['gast.html', 'datenschutz.html', 'css/gast.css', 'js/gast-texte.js', 'js/gast-code.js',
     'js/gast-seite.js', 'tests/gast-code.test.mjs', 'tests/gast-seite.test.mjs'];
   for (const d of dateien) {
-    const inhalt = lies(d);
+    // In datenschutz.html gehoert nur Ziffer 2a zum Segment; Ziffer 1 nennt die Adresse des Hauses.
+    const inhalt = d === 'datenschutz.html' ? /<h2>2a\. [\s\S]*?(?=<h2>3\. )/.exec(lies(d))[0] : lies(d);
     assert.doesNotMatch(inhalt, muster, d);
     for (const adresse of inhalt.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []) {
-      assert.ok(/@(example\.com|amanthos\.com|beispiel\.ch)$/.test(adresse), d + ': ' + adresse);
+      assert.ok(/@example\.com$/.test(adresse), d + ': ' + adresse);
     }
   }
 });
