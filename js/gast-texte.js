@@ -22,8 +22,6 @@ var GELTUNG = {
   rabatt: ''
 };
 
-var POSTFACH = 'mulin@amanthos.com';
-
 var MONATE = {
   de: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober',
     'November', 'Dezember'],
@@ -43,7 +41,7 @@ var TEXTE = {
     knopfBestaetigen: 'Anmeldung bestätigen',
     email: 'E-Mail-Adresse',
     emailFehlt: 'Bitte geben Sie Ihre E-Mail-Adresse ein.',
-    emailFalsch: 'Bitte prüfen Sie die E-Mail-Adresse, zum Beispiel name@beispiel.ch.',
+    emailFalsch: 'Bitte prüfen Sie die E-Mail-Adresse.',
     laeuft: 'Einen Moment ...',
     sprache: 'Sprache',
     geltungTitel: 'So gilt der Gästecode',
@@ -66,10 +64,11 @@ var TEXTE = {
     abgelaufen: 'Dieser Link ist abgelaufen. Bitte melden Sie sich hier neu an, Sie erhalten dann einen neuen Link.',
     widerspruch: 'Erledigt. Sie erhalten vom Hotel Mulin keine Nachrichten mehr.',
     geloescht: 'Ihre Angaben löschen wir.',
-    dienst_aus: 'Das ist im Moment online nicht möglich. Schreiben Sie uns bitte an {postfach}, ' +
-      'wir erledigen es von Hand.',
+    dienst_aus: 'Das ist im Moment online nicht möglich. Schreiben Sie uns bitte formlos an die Adresse in ' +
+      'Ziffer 1 der Datenschutzerklärung, wir erledigen es von Hand.',
     netzfehler: 'Die Verbindung hat nicht geklappt. Bitte versuchen Sie es in einem Moment erneut ' +
-      'oder schreiben Sie uns an {postfach}.',
+      'oder schreiben Sie uns an die Adresse in Ziffer 1 der Datenschutzerklärung.',
+    kontakt: 'Zur Datenschutzerklärung',
     wTitel: 'Keine Nachrichten oder Daten löschen',
     wKennung: 'Sie möchten keine Nachrichten vom Hotel Mulin erhalten, oder wir sollen Ihre Angaben löschen? ' +
       'Ein Klick genügt.',
@@ -100,7 +99,7 @@ var TEXTE = {
     knopfBestaetigen: 'Confirm sign-up',
     email: 'Email address',
     emailFehlt: 'Please enter your email address.',
-    emailFalsch: 'Please check the email address, for example name@example.com.',
+    emailFalsch: 'Please check the email address.',
     laeuft: 'One moment ...',
     sprache: 'Language',
     geltungTitel: 'How the guest code works',
@@ -123,9 +122,11 @@ var TEXTE = {
     abgelaufen: 'This link has expired. Please sign up again here, and you will receive a new link.',
     widerspruch: 'Done. You will receive no more messages from Hotel Mulin.',
     geloescht: 'We will delete your details.',
-    dienst_aus: 'This is not possible online at the moment. Please write to us at {postfach} and we will ' +
-      'take care of it by hand.',
-    netzfehler: 'The connection did not work. Please try again in a moment or write to us at {postfach}.',
+    dienst_aus: 'This is not possible online at the moment. Please write to us at the address in section 1 ' +
+      'of the privacy policy and we will take care of it by hand.',
+    netzfehler: 'The connection did not work. Please try again in a moment or write to us at the address in ' +
+      'section 1 of the privacy policy.',
+    kontakt: 'To the privacy policy (in German)',
     wTitel: 'No more messages or delete your details',
     wKennung: 'You would rather not receive messages from Hotel Mulin, or you want us to delete your details? ' +
       'One click is enough.',
@@ -167,7 +168,7 @@ function rabatt() { return /^[1-9][0-9]?$/.test(GELTUNG.rabatt) ? GELTUNG.rabatt
 function text(schluessel, spr, werte) {
   var t = TEXTE[sprache(spr) || 'de'][schluessel];
   if (typeof t !== 'string') { return ''; }
-  var w = { postfach: POSTFACH, rabatt: rabatt() };
+  var w = { rabatt: rabatt() };
   var k;
   if (werte) { for (k in werte) { if (Object.prototype.hasOwnProperty.call(werte, k)) { w[k] = werte[k]; } } }
   return t.replace(/\{([a-z]+)\}/g, function (ganz, name) { return name in w ? String(w[name]) : ganz; });

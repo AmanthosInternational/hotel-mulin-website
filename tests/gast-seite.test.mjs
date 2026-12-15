@@ -56,7 +56,7 @@ test('Rot zuerst: gast.html laedt weder js/meta.js noch ein externes oder eingeb
   assert.ok(!/meta\.js|consent\.js|plausible|sentry|googletagmanager|facebook/.test(HTML));
   assert.ok(!/<form\b/.test(HTML), 'Formulare baut das Skript');
   assert.match(HTML, /<div id="gast"><\/div>/);
-  assert.match(HTML, /<noscript>[\s\S]*mailto:mulin@amanthos\.com[\s\S]*<\/noscript>/);
+  assert.match(HTML, /<noscript>[\s\S]*Ziffer 1 der <a href="\.\/datenschutz\.html">[\s\S]*<\/noscript>/);
   assert.ok(!lies('sitemap.xml').includes('gast'), 'nicht in der Sitemap');
 });
 
@@ -167,6 +167,11 @@ function teile(ctx) {
 
 function absenden(t) { return t.form.ausloesen('submit'); }
 
+// Dienst aus und Netzfehler: Text, dann ein Link zur Adresse des Hauses in der Datenschutzerklaerung.
+function mitKontakt(ctx, name) { return ctx.T.text(name, 'de') + ' ' + ctx.T.text('kontakt', 'de'); }
+
+function kontaktLink(meldung) { return meldung.alle((k) => k.tagName === 'A').map((a) => a.getAttribute('href')); }
+
 test('Rot zuerst: beim Laden keine Anfrage, auch nicht mit u oder b; die Parameter verlassen die Adresszeile', async () => {
   for (const suche of ['', `?u=${KENNUNG}`, `?b=${TOKEN}`, `?u=${KENNUNG}&b=${TOKEN}&q=checkin&lang=en`]) {
     const ctx = await lade(suche, { hash: '#widerspruch' });
@@ -231,7 +236,7 @@ test('eingeloest zeigt keinen Code; eine 200 ohne gueltigen Code gilt als Netzfe
   const kaputt = await lade(`?u=${KENNUNG}`);
   absenden(teile(kaputt));
   await kaputt.r.antworte(200, { status: 'code', code: '<b>x</b>', gueltigBis: '2027-06-30' });
-  assert.equal(teile(kaputt).meldung.textContent, kaputt.T.text('netzfehler', 'de'));
+  assert.equal(teile(kaputt).meldung.textContent, mitKontakt(kaputt, 'netzfehler'));
   assert.equal(teile(kaputt).code, null);
 });
 
@@ -295,19 +300,21 @@ test('die Quelle kommt aus Parameter q, sonst website; die Sprache aus lang oder
   }
 });
 
-test('Dienst aus und Netzfehler: Text mit Postfach, der Knopf ist wieder frei', async () => {
+test('Dienst aus und Netzfehler: Text mit Link zur Adresse des Hauses, der Knopf ist wieder frei', async () => {
   const ctx = await lade('');
   let t = teile(ctx);
   t.email.value = EMAIL;
   absenden(t);
   await ctx.r.antworte(404);
   t = teile(ctx);
-  assert.equal(t.meldung.textContent, ctx.T.text('dienst_aus', 'de'));
+  assert.equal(t.meldung.textContent, mitKontakt(ctx, 'dienst_aus'));
+  assert.deepEqual(kontaktLink(t.meldung), ['./datenschutz.html']);
   assert.equal(t.knopf[0].disabled, false);
   absenden(t);
   await ctx.r.bricht();
   t = teile(ctx);
-  assert.equal(t.meldung.textContent, ctx.T.text('netzfehler', 'de'));
+  assert.equal(t.meldung.textContent, mitKontakt(ctx, 'netzfehler'));
+  assert.deepEqual(kontaktLink(t.meldung), ['./datenschutz.html']);
   assert.equal(t.knopf[0].disabled, false);
   absenden(t);
   assert.equal(ctx.r.posts.length, 3);
@@ -349,7 +356,7 @@ test('Widerspruch und Loeschwunsch: eigener Abschnitt mit je einem Knopf, mit Ke
   }
 });
 
-test('Widerspruch ohne Kennung: Adresse ist Pflicht, Schalter aus nennt das Postfach', async () => {
+test('Widerspruch ohne Kennung: Adresse ist Pflicht, Schalter aus verweist auf die Adresse des Hauses', async () => {
   const ctx = await lade('');
   let t = teile(ctx);
   assert.ok(t.wEmail);
@@ -361,8 +368,8 @@ test('Widerspruch ohne Kennung: Adresse ist Pflicht, Schalter aus nennt das Post
   assert.deepEqual(ctx.r.posts[0].body, { email: EMAIL, loeschen: true });
   await ctx.r.antworte(404);
   t = teile(ctx);
-  assert.equal(t.wMeldung.textContent, ctx.T.text('dienst_aus', 'de'));
-  assert.match(t.wMeldung.textContent, /mulin@amanthos\.com/);
+  assert.equal(t.wMeldung.textContent, mitKontakt(ctx, 'dienst_aus'));
+  assert.deepEqual(kontaktLink(t.wMeldung), ['./datenschutz.html']);
   assert.equal(t.wKnopf[1].disabled, false);
 });
 
