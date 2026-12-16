@@ -298,6 +298,15 @@
     .faq-list { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:1.75rem 2.5rem; margin-top:2.5rem; }
     .faq-item h3 { font-family:var(--font-body); font-size:1.05rem; font-weight:600; margin:0 0 .5rem; color:var(--color-text); }
     .faq-item p { margin:0; line-height:1.65; }
+    /* Extras (V5): in vier Spalten blieben dem Text 0 bis 47 Pixel, Woerter liefen in den
+       Preis. Ab zwei Spalten stehen Preis und Auswahl in einer eigenen Zeile unter dem Text;
+       am Handy (eine Spalte) bleibt alles in einer Zeile. Hier statt in css/style.css aus
+       demselben Grund wie die FAQ. */
+    @media (min-width: 600px) {
+      .upsell-card { flex-wrap: wrap; row-gap: .5rem; }
+      .upsell-card-info { flex: 1 1 calc(100% - 3.5rem); }
+      .upsell-card-price { margin-left: auto; }
+    }
     /* Hinweis und Kaestchen zum Newsletter im Buchungsformular (js/gast-code.js). Steht hier
        aus demselben Grund wie die FAQ; css/gast.css gehoert der Seite /gast allein. */
     .am-gast-hinweis { font-size:.78rem; line-height:1.5; color:var(--color-text-muted); margin:1.25rem 0 0; }
@@ -1087,6 +1096,6 @@
 <script src="./js/gast-texte.js?v=20261215gast" defer></script>
 <script src="./js/gast-code.js?v=20261215gast" defer></script>
 <script src="./js/zahlung.js?v=20261216zahlknopf" defer></script>
-<script src="./js/booking.min.js?v=20261216zahlknopf" defer></script>
+<script src="./js/booking.min.js?v=20261217v5" defer></script>
 </body>
 </html>
