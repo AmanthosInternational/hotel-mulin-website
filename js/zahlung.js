@@ -123,6 +123,7 @@ var stand = null;         // offene Reservierung dieser Seite, auch wenn der Spe
 var grund = null;         // Dialog im Dokument
 var vorherFokus = null;
 var uhr = null;           // der eine laufende Timer (Abfrage oder Fristende)
+var nachUhr = null;       // stille Abfrage nach der Rueckkehr, waehrend "offen" schon steht
 var lauf = 0;             // macht Antworten auf ueberholte Abfragen wirkungslos
 var letzteAbfrage = null;
 var hierGestartet = false;
@@ -235,6 +236,7 @@ function bauen(art, klasse, inhalt) {
 function stoppen() {
   lauf += 1;
   if (uhr !== null) { clearTimeout(uhr); uhr = null; }
+  if (nachUhr !== null) { clearTimeout(nachUhr); nachUhr = null; }
 }
 
 function entfernen() {
@@ -377,28 +379,36 @@ function bezahlt() {
   zeigen('bezahlt');
 }
 
-// Fragt bis zu `versuche` Mal, nie zweimal innerhalb von ABFRAGE_MS.
+// Fragt bis zu `versuche` Mal, nie zweimal innerhalb von ABFRAGE_MS. Schon nach dem ersten
+// unbezahlten Ergebnis steht "offen" mit den Knoepfen; die restlichen Fragen laufen still
+// weiter und wechseln nur bei bezahlt oder storniert die Ansicht.
 function abfragen(versuche) {
   if (!grund || grund.getAttribute('data-ansicht') !== 'pruefung') zeigen('pruefung');
   else stoppen();
+  fragenIn(versuche, false);
+}
+
+function fragenIn(versuche, still) {
   var meiner = lauf;
   var warten = letzteAbfrage === null ? 0 : Math.max(0, letzteAbfrage + ABFRAGE_MS - jetzt());
+  function weiter(rest, hinweis) {
+    if (!still) offenOderVorbei(hinweis);
+    if (rest > 0 && zahlbar() && grund && grund.getAttribute('data-ansicht') === 'offen') fragenIn(rest, true);
+  }
   function fragen() {
-    uhr = null;
+    if (still) nachUhr = null; else uhr = null;
     senden('/api/check-payment').then(function (daten) {
       if (meiner !== lauf) return;
       if (daten && daten.paid === true) bezahlt();
       else if (daten && daten.reason === 'cancelled') zeigen('storniert');
-      else if (versuche > 1) abfragen(versuche - 1);
-      else offenOderVorbei(daten && daten.error ? 'hinweis_fehler' : null);
+      else weiter(versuche - 1, daten && daten.error ? 'hinweis_fehler' : null);
     }).catch(function () {
-      if (meiner !== lauf) return;
-      if (versuche > 1) abfragen(versuche - 1);
-      else offenOderVorbei('hinweis_fehler');
+      if (meiner === lauf) weiter(versuche - 1, 'hinweis_fehler');
     });
   }
-  if (warten) uhr = setTimeout(fragen, warten);
-  else fragen();
+  if (!warten) fragen();
+  else if (still) nachUhr = setTimeout(fragen, warten);
+  else uhr = setTimeout(fragen, warten);
 }
 
 function stornieren() {

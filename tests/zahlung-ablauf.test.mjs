@@ -32,15 +32,58 @@ test('Rueckkehr bezahlt: eine Abfrage, Bestaetigung, Adresse sauber', async () =
   assert.equal(s.location.search, '?lang=de');
 });
 
-test('Rueckkehr unbezahlt: hoechstens 12 Abfragen im Abstand von 10 Sekunden, dann offen', async () => {
+// Geaendert mit V4 (Freigabe K-3356 a): frueher stand nach der Rueckkehr bis zu zwei Minuten
+// "pruefung" ohne Knopf. Jetzt steht "offen" schon nach der ersten Antwort; die uebrigen
+// Abfragen laufen still weiter, Anzahl und Abstand bleiben wie bisher.
+test('Rueckkehr unbezahlt: offen mit Knoepfen nach der ersten Abfrage, still bis 12 Abfragen im Abstand von 10 Sekunden', async () => {
   const s = await rueckkehr({ antwort: OFFEN });
-  assert.equal(s.ansicht, 'pruefung');
+  assert.equal(s.ansicht, 'offen');
+  assert.equal(s.zahlungsfragen.length, 1);
+  for (const name of ['knopf_zahlen', 'knopf_pruefen', 'knopf_storno']) assert.ok(s.knopf(T(s, name)), name);
+  assert.ok(s.dialog.textContent.includes(T(s, 'hinweis_offen')));
+  const dialog = s.dialog;
   await s.vor(5 * MINUTE);
   const zeiten = s.zahlungsfragen.map((p) => p.t);
   assert.equal(zeiten.length, 12);
   zeiten.slice(1).forEach((t, i) => assert.ok(t - zeiten[i] >= 10000, String(t - zeiten[i])));
+  // Still heisst: derselbe Dialog, kein Neuaufbau, der Fokus springt nicht.
+  assert.deepEqual([s.ansicht, s.dialog === dialog], ['offen', true]);
+});
+
+test('Rueckkehr unbezahlt, dann im Hintergrund bezahlt: Wechsel auf bezahlt, ein Ereignis, keine weitere Abfrage', async () => {
+  let n = 0;
+  const s = await rueckkehr({ antwort: () => { n += 1; return n >= 3 ? BEZAHLT() : OFFEN(); } });
   assert.equal(s.ansicht, 'offen');
-  assert.ok(s.dialog.textContent.includes(T(s, 'hinweis_offen')));
+  await s.vor(20000);
+  assert.deepEqual([s.ansicht, s.zahlungsfragen.length], ['bezahlt', 3]);
+  await s.vor(5 * MINUTE);
+  assert.equal(s.zahlungsfragen.length, 3);
+  assert.deepEqual(s.ereignisse.map((e) => e.name), ['payment_completed']);
+});
+
+test('Rueckkehr unbezahlt, dann im Hintergrund storniert: Wechsel auf storniert', async () => {
+  let n = 0;
+  const s = await rueckkehr({ antwort: () => { n += 1; return n >= 2 ? { status: 200, daten: { paid: false, reason: 'cancelled' } } : OFFEN(); } });
+  await s.vor(10000);
+  assert.deepEqual([s.ansicht, s.ereignisse.length], ['storniert', 0]);
+});
+
+test('stille Abfrage endet, sobald der Gast handelt oder die Frist ablaeuft', async () => {
+  const s = await rueckkehr({ antwort: OFFEN });
+  s.knopf(T(s, 'knopf_storno')).click();
+  await s.vor(5 * MINUTE);
+  assert.deepEqual([s.ansicht, s.zahlungsfragen.length], ['storno_frage', 1]);
+
+  const p = await rueckkehr({ antwort: OFFEN });
+  p.knopf(T(p, 'knopf_pruefen')).click();
+  await p.vor(5 * MINUTE);
+  assert.deepEqual([p.ansicht, p.zahlungsfragen.length], ['offen', 2]);
+
+  const spaet = await rueckkehr({ nachMin: 84, antwort: OFFEN });
+  assert.equal(spaet.ansicht, 'offen');
+  await spaet.vor(5 * MINUTE);
+  assert.equal(spaet.ansicht, 'abgelaufen');
+  assert.ok(spaet.zahlungsfragen.length <= 7, String(spaet.zahlungsfragen.length));
 });
 
 test('Zurueck-Taste oder neuer Besuch: genau eine Abfrage, dann offen mit Uhrzeit und 90 Minuten', async () => {
