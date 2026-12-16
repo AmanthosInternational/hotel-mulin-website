@@ -76,11 +76,16 @@ test('kein Treuepreis fuer jeden Gast: Direktpreis und Direktbuchungsrabatt, Zah
   assert.equal(b.de.rateplan_gast, 'Gästepreis, nicht erstattbar');
 });
 
-test('Extras: ab zwei Spalten stehen Preis und Auswahl unter dem Text', () => {
-  const regel = INDEX.slice(INDEX.indexOf('@media (min-width: 600px) {'));
-  assert.ok(regel.length > 0 && INDEX.indexOf('<style') < INDEX.indexOf('@media (min-width: 600px) {'));
+test('Extras: Preis und Auswahl stehen unter dem Text, Spalte nie breiter als der Platz', () => {
+  // Geaendert mit V6 (Stresstest 17.12.): die Regel galt erst ab 600 px; am Handy ragten
+  // die Karten ueber das Formular. Sie gilt jetzt auf allen Breiten.
+  const start = INDEX.indexOf('/* Extras (V5, V6)');
+  assert.ok(start > 0 && INDEX.lastIndexOf('<style', start) > INDEX.lastIndexOf('</style>', start));
+  const regel = INDEX.slice(start, INDEX.indexOf('</style>', start));
+  assert.match(regel, /\.upsell-grid \{ grid-template-columns: repeat\(auto-fill, minmax\(min\(220px, 100%\), 1fr\)\); \}/);
   assert.match(regel, /\.upsell-card \{ flex-wrap: wrap;/);
   assert.match(regel, /\.upsell-card-info \{ flex: 1 1 calc\(100% - 3\.5rem\); \}/);
+  assert.ok(!INDEX.includes('@media (min-width: 600px) {\n      .upsell-card'));
 });
 
 test('Fehlermeldung eines frueheren Klicks verschwindet, sobald die Angaben stimmen', () => {
@@ -94,5 +99,8 @@ test('Fehlermeldung eines frueheren Klicks verschwindet, sobald die Angaben stim
 test('ausgeliefertes Buendel und Cache-Schluessel', () => {
   const min = lies('js/booking.min.js');
   assert.ok(min.includes('offers-summary-dates') && !min.includes('Loyalty') && min.includes('Direct Booking Discount'));
-  assert.match(INDEX, /js\/booking\.min\.js\?v=20261217v5"/);
+  // Geaendert mit V6 (Stresstest 17.12.): jeder spaetere Stand hebt den Schluessel wieder;
+  // geprueft wird, dass er nicht mehr auf dem Stand vor V5 steht.
+  assert.match(INDEX, /js\/booking\.min\.js\?v=[a-z0-9]+"/);
+  assert.ok(!INDEX.includes('booking.min.js?v=20261216zahlknopf'));
 });

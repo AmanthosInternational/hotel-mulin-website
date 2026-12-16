@@ -28,6 +28,11 @@ var DEEPLINK_LANGS = ['de', 'en'];
 var CHECKIN_TIME = 'T15:00:00';
 var CHECKOUT_TIME = 'T11:00:00';
 var deepLink = null;
+// Zustaende aus dem Stresstest 17.12. (Befunde 7, 8, 9); hier oben, weil ein Deep Link
+// die Suche schon waehrend des Ladens startet.
+var offersLauf = { query: '', nr: 0, ctrl: null };
+var buchungGesendet = false;
+var perTastatur = false;
 var deepLinkPreselected = false;
 var deepLinkOfferIndex = -1;
 var deepLinkPriceChecked = false;
@@ -470,6 +475,25 @@ function gastFehler(fehler) {
   return text || tFallback('booking.error_booking_failed', 'Buchung fehlgeschlagen. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.');
 }
 
+// Fehlertexte des Servers (Befund 12 Stresstest 17.12.): das Backend antwortet englisch.
+// Bekannte Meldungen erscheinen uebersetzt, alles andere als allgemeine Meldung statt roh.
+var SERVER_FEHLER = [
+  { start: 'Too many requests', key: 'booking.error_too_many', fb: 'Zu viele Anfragen in kurzer Zeit. Bitte warten Sie einen Moment und versuchen Sie es erneut.' },
+  { start: 'Online booking is not possible right now', key: 'booking.error_offline', fb: 'Eine Online-Buchung ist gerade nicht möglich. Bitte kontaktieren Sie uns unter mulin@amanthos.com.' },
+  { start: 'This rate is not available for online booking', key: 'booking.error_rate_gone', fb: 'Dieser Preis ist online nicht mehr buchbar. Bitte suchen Sie erneut oder kontaktieren Sie uns unter mulin@amanthos.com.' },
+  { start: 'Arrival date cannot be in the past', key: 'booking.error_past_arrival', fb: 'Das Anreisedatum liegt in der Vergangenheit. Bitte wählen Sie neue Daten.' },
+  { start: 'Departure must be after arrival', key: 'booking.error_departure_order', fb: 'Die Abreise muss nach der Anreise liegen. Bitte wählen Sie neue Daten.' },
+  { start: 'Invalid promo code', key: 'booking.promo_invalid', fb: 'Ungültiger Promo-Code.' }
+];
+
+function serverFehler(fehler) {
+  var text = String(fehler || '');
+  for (var i = 0; i < SERVER_FEHLER.length; i++) {
+    if (text.indexOf(SERVER_FEHLER[i].start) === 0) return tFallback(SERVER_FEHLER[i].key, SERVER_FEHLER[i].fb);
+  }
+  return tFallback('booking.error_booking_failed', 'Buchung fehlgeschlagen. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.');
+}
+
 // Upsell add-ons configuration
 var UPSELL_ITEMS = [
   { id: 'wine_red', icon: '\uD83C\uDF77', nameKey: 'booking.upsell_wine_red', descKey: 'booking.upsell_wine_red_desc', nameFallback: 'Rotwein (Flasche)', descFallback: 'Ausgewählter Schweizer Rotwein', price: 49.90 },
@@ -717,11 +741,28 @@ function openCal(mode) {
   renderCal();
   positionCal(mode);
   cal.el.classList.add('open');
+  if (daterangeWrap) daterangeWrap.setAttribute('aria-expanded', 'true');
+  if (perTastatur) {
+    fokusNachEinblenden(cal.el, function () {
+      return cal.el.querySelector('.cal-day.selected:not(.disabled)') || cal.el.querySelector('.cal-day[data-day]:not(.disabled)');
+    });
+  }
 }
 
 function closeCal() {
+  var fokusDrin = cal.el && cal.el.contains(document.activeElement);
   if (cal.el) cal.el.classList.remove('open');
   cal.hoverDate = null;
+  if (daterangeWrap) daterangeWrap.setAttribute('aria-expanded', 'false');
+  if (fokusDrin && daterangeWrap) daterangeWrap.focus();
+}
+
+function tagLabel(date) {
+  try {
+    return date.toLocaleDateString(getLocaleTag(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  } catch (e) {
+    return fmtDate(date);
+  }
 }
 
 function pickDate(date) {
@@ -808,9 +849,19 @@ function renderCal() {
     if (cal.checkout && t === epoch(cal.checkout)) cls += ' selected';
     var rangeEnd = cal.checkout || cal.hoverDate;
     if (cal.checkin && rangeEnd && t > epoch(cal.checkin) && t < epoch(rangeEnd)) cls += ' in-range';
-    html += '<button type="button" class="' + cls + '" data-day="' + d + '">' + d + '</button>';
+    // Vorleser hoeren das volle Datum statt nur "15" (Befund 9).
+    var attr = ' aria-label="' + escapeHtml(tagLabel(date)) + '"';
+    if (cls.indexOf('disabled') !== -1) attr += ' aria-disabled="true" tabindex="-1"';
+    if (cls.indexOf('selected') !== -1) attr += ' aria-pressed="true"';
+    html += '<button type="button" class="' + cls + '" data-day="' + d + '"' + attr + '>' + d + '</button>';
   }
+  var fokusTag = (document.activeElement && cal.el.contains(document.activeElement) && document.activeElement.dataset)
+    ? document.activeElement.dataset.day : null;
   cal.el.querySelector('.cal-body').innerHTML = html;
+  if (fokusTag) {
+    var wieder = cal.el.querySelector('.cal-day[data-day="' + fokusTag + '"]');
+    if (wieder) wieder.focus();
+  }
 
   var prevBtn = cal.el.querySelector('.cal-prev');
   var now = new Date();
@@ -895,6 +946,44 @@ if (daterangeWrap) {
 
 // No smart defaults: start clean like hotelmulin.ch
 buildCalendar();
+
+// Tastatur und Vorleser (Befund 9 Stresstest 17.12.): Datum und Gaeste sind div ohne
+// Fokus. Als Knopf ausgezeichnet, mit Enter oder Leertaste zu oeffnen; der Fokus geht in
+// die Auswahl, Escape schliesst sie und bringt ihn zurueck aufs Feld.
+
+function alsKnopf(el) {
+  if (!el) return;
+  el.setAttribute('role', 'button');
+  el.setAttribute('tabindex', '0');
+  el.setAttribute('aria-haspopup', 'dialog');
+  el.setAttribute('aria-expanded', 'false');
+  el.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    e.preventDefault();
+    perTastatur = true;
+    try { el.click(); } finally { perTastatur = false; }
+  });
+}
+
+// Die Auswahl blendet ueber visibility ein; solange sie unsichtbar ist, nimmt sie keinen
+// Fokus an. Darum nach dem Einblenden noch zweimal versuchen.
+function fokusNachEinblenden(box, finde) {
+  var versuch = function () {
+    if (!box || !box.classList.contains('open')) return true;
+    var ziel = finde();
+    if (!ziel) return true;
+    ziel.focus();
+    return document.activeElement === ziel;
+  };
+  if (versuch()) return;
+  setTimeout(function () { if (!versuch()) setTimeout(versuch, 250); }, 60);
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' && e.key !== 'Esc') return;
+  if (cal.el && cal.el.classList.contains('open')) closeCal();
+  if (typeof closeGuestsDropdown === 'function') closeGuestsDropdown();
+});
 
 // ========== GUESTS DROPDOWN (Adults + Children) ==========
 var guestsWrap = document.getElementById('guestsWrap');
@@ -1017,11 +1106,21 @@ function openGuestsDropdown() {
   if (!guestsDropdown) { buildGuestsDropdown(); syncGuestCounts(); }
   positionGuestsDropdown();
   guestsDropdown.classList.add('open');
+  if (guestsWrap) guestsWrap.setAttribute('aria-expanded', 'true');
+  if (perTastatur) {
+    fokusNachEinblenden(guestsDropdown, function () { return guestsDropdown.querySelector('button'); });
+  }
 }
 
 function closeGuestsDropdown() {
+  var fokusDrin = guestsDropdown && guestsDropdown.contains(document.activeElement);
   if (guestsDropdown) guestsDropdown.classList.remove('open');
+  if (guestsWrap) guestsWrap.setAttribute('aria-expanded', 'false');
+  if (fokusDrin && guestsWrap) guestsWrap.focus();
 }
+
+alsKnopf(daterangeWrap);
+alsKnopf(guestsWrap);
 
 if (guestsWrap) {
   guestsWrap.addEventListener('click', function (e) {
@@ -1134,6 +1233,7 @@ if (searchBtn) {
       guests: guestsVal,
     };
     if (deepLink && deepLink.source) searchData.source = deepLink.source;
+    if (offersLaeuft(searchParams)) return;
     gtmPush('search_availability', searchData);
     fetchOffers();
   });
@@ -1291,8 +1391,38 @@ function showSkeletonCards() {
   offersGrid.innerHTML = html;
 }
 
+// Doppeltipp auf "Suchen" (Befund 8 Stresstest 17.12.): dieselbe Abfrage laeuft nur
+// einmal. Eine Abfrage mit anderen Werten bricht die laufende ab, ausgewertet wird nur
+// die letzte; eine spaete Antwort der alten Abfrage ueberschreibt nichts mehr.
+
+function offersQuery(params) {
+  var query = '';
+  var keys = Object.keys(params || {});
+  for (var i = 0; i < keys.length; i++) {
+    if (i > 0) query += '&';
+    query += encodeURIComponent(keys[i]) + '=' + encodeURIComponent(params[keys[i]]);
+  }
+  return query;
+}
+
+function offersLaeuft(params) {
+  return !!offersLauf.query && offersLauf.query === offersQuery(params);
+}
+
 function fetchOffers() {
   if (!bookingSection || !offersGrid || !offersLoading) return;
+  var query = offersQuery(searchParams);
+  if (offersLaeuft(searchParams)) return;
+  if (offersLauf.ctrl) { try { offersLauf.ctrl.abort(); } catch (e) { /* alt */ } }
+  var nr = ++offersLauf.nr;
+  offersLauf.query = query;
+  offersLauf.ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  var fertig = function () {
+    if (nr !== offersLauf.nr) return false;
+    offersLauf.query = '';
+    offersLauf.ctrl = null;
+    return true;
+  };
   bookingSection.style.display = 'block';
   offersGrid.innerHTML = '';
   if (guestForm) guestForm.style.display = 'none';
@@ -1307,14 +1437,10 @@ function fetchOffers() {
     bookingSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, 100);
 
-  var query = '';
-  var keys = Object.keys(searchParams);
-  for (var i = 0; i < keys.length; i++) {
-    if (i > 0) query += '&';
-    query += encodeURIComponent(keys[i]) + '=' + encodeURIComponent(searchParams[keys[i]]);
-  }
+  var fetchOpts = { mode: 'cors' };
+  if (offersLauf.ctrl) fetchOpts.signal = offersLauf.ctrl.signal;
 
-  fetch(API_BASE + '/api/offers?' + query, { mode: 'cors' })
+  fetch(API_BASE + '/api/offers?' + query, fetchOpts)
   .then(function (res) {
     if (!res.ok) {
       return res.json().then(function (errData) {
@@ -1326,6 +1452,7 @@ function fetchOffers() {
     return res.json();
   })
   .then(function (data) {
+    if (!fertig()) return;
     offersLoading.style.display = 'none';
     currentOffers = (data.offers || []).map(normalizeOffer);
     gastDienst = traegtGast(data.offers);
@@ -1341,8 +1468,10 @@ function fetchOffers() {
       return;
     }
     renderOffers(data);
+    schrittMerken('angebote');
   })
   .catch(function (err) {
+    if (!fertig()) return;
     offersLoading.style.display = 'none';
     gtmPush('booking_error', { error_message: err.message || 'Unknown error', step: 'fetch_offers' });
     var msg = window.t ? window.t('booking.unable_to_check') : 'Verfügbarkeit kann momentan nicht geprüft werden.';
@@ -1379,6 +1508,75 @@ function fetchOffers() {
     console.error('Offers error:', err);
   });
 }
+
+// ========== ZURUECK-TASTE (Befund 7 Stresstest 17.12.) ==========
+// Angebote und Formular sind eigene Eintraege im Verlauf (gleiche Adresse, kein Neuladen).
+// Zurueck fuehrt vom Formular zu den Angeboten und von dort zur Suchleiste, statt die
+// Seite zu verlassen; Vor zeigt sie wieder, mit Auswahl und Eingaben. Nach dem Absenden
+// einer Buchung greift das nicht mehr: ein Formular wird nie wieder geoeffnet.
+
+function schrittMerken(schritt) {
+  if (buchungGesendet || !window.history || typeof window.history.pushState !== 'function') return;
+  var st = window.history.state;
+  var alt = st && st.amBuchung;
+  if (alt === schritt) return;
+  try {
+    if (!alt || (alt === 'angebote' && schritt === 'formular')) {
+      window.history.pushState({ amBuchung: schritt }, '');
+    } else {
+      window.history.replaceState({ amBuchung: schritt }, '');
+    }
+  } catch (e) { /* ohne Verlauf bleibt alles wie bisher */ }
+}
+
+function kopfHoehe() {
+  var nav = document.getElementById('nav');
+  return nav ? nav.offsetHeight : 0;
+}
+
+// Anfang eines Schritts unter die feste Kopfzeile holen. Mit block 'center' landete ein
+// Formular, das hoeher ist als der Bildschirm, in der Mitte (Befund 12: am Handy lagen
+// die Extras 626 px ueber der Sicht).
+function schrittZeigen(el) {
+  if (!el) return;
+  var top = el.getBoundingClientRect().top + (window.pageYOffset || 0) - kopfHoehe() - 12;
+  try { window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); } catch (e) { window.scrollTo(0, Math.max(0, top)); }
+}
+
+function kartenMarkieren(index) {
+  if (!offersGrid) return;
+  offersGrid.querySelectorAll('.offer-card').forEach(function (card) {
+    card.classList.toggle('selected', parseInt(card.getAttribute('data-index')) === index);
+  });
+}
+
+function schrittWiederherstellen(schritt) {
+  if (buchungGesendet || !bookingSection || !offersGrid) return;
+  var hatAngebote = !!offersGrid.querySelector('.offer-card');
+  if (schritt === 'formular' && selectedOffer && guestForm && hatAngebote) {
+    bookingSection.style.display = 'block';
+    kartenMarkieren(currentOffers.indexOf(selectedOffer));
+    guestForm.style.display = 'block';
+    schrittZeigen(guestForm);
+  } else if ((schritt === 'angebote' || schritt === 'formular') && hatAngebote) {
+    bookingSection.style.display = 'block';
+    if (guestForm) guestForm.style.display = 'none';
+    kartenMarkieren(-1);
+    schrittZeigen(bookingSection);
+  } else if (!schritt) {
+    // Ein Sprung zu einem anderen Abschnitt der Seite gehoert dem Browser.
+    var hash = window.location.hash;
+    if (hash && hash !== '#booking') return;
+    if (guestForm) guestForm.style.display = 'none';
+    kartenMarkieren(-1);
+    var bar = document.getElementById('bookingBar');
+    if (bar && hatAngebote) schrittZeigen(bar);
+  }
+}
+
+window.addEventListener('popstate', function (e) {
+  schrittWiederherstellen(e.state && e.state.amBuchung);
+});
 
 // ========== MICRODATA (Bauplan fbl-ibe, K2) ==========
 // Google prueft den Preis auf der Seite. Deshalb steht in price genau der Betrag,
@@ -1466,7 +1664,7 @@ function renderOffers(data) {
   var nonRefundable = currentOffers.filter(function (o) { return o.category === 'Non-Refundable'; });
 
   if (nonRefundable.length > 0) {
-    html += '<h4 class="offers-category-title">' + (window.t ? window.t('booking.best_price_label') : 'Bester Preis') + '</h4>';
+    html += '<h2 class="offers-category-title">' + (window.t ? window.t('booking.best_price_label') : 'Bester Preis') + '</h2>';
     html += '<div class="offers-grid-wrap">';
     nonRefundable.forEach(function (offer) {
       html += renderOfferCard(offer, 'non-refundable', currentOffers.indexOf(offer), true);
@@ -1474,7 +1672,7 @@ function renderOffers(data) {
     html += '</div>';
   }
   if (refundable.length > 0) {
-    html += '<h4 class="offers-category-title">' + (window.t ? window.t('booking.flexible_label') : 'Flexibel') + '</h4>';
+    html += '<h2 class="offers-category-title">' + (window.t ? window.t('booking.flexible_label') : 'Flexibel') + '</h2>';
     html += '<div class="offers-grid-wrap">';
     refundable.forEach(function (offer) {
       html += renderOfferCard(offer, 'refundable', currentOffers.indexOf(offer), false);
@@ -1542,7 +1740,7 @@ function renderOfferCard(offer, categoryClass, index, isBestPrice) {
   var perNightAmount = perNight.amount ? (Math.round(perNight.amount * 100) / 100).toFixed(2) : '\u2014';
 
   var unitName = offer._displayUnitGroupName || offer.unitGroupName || '';
-  var html = '<div class="offer-card' + (isBestPrice ? ' best-price' : '') + '" data-index="' + index + '" tabindex="0" role="button" aria-label="' + escapeHtml(unitName) + '"'
+  var html = '<div class="offer-card' + (isBestPrice ? ' best-price' : '') + '" data-index="' + index + '" tabindex="0" role="button"'
     + ' itemprop="makesOffer" itemscope itemtype="https://schema.org/Offer https://schema.org/LodgingReservation">';
   html += '<meta itemprop="availability" content="https://schema.org/InStock">';
   html += offerStayMicrodata();
@@ -1594,9 +1792,7 @@ function selectOffer(index) {
     unit_type: selectedOffer.unitGroupName || ''
   });
 
-  offersGrid.querySelectorAll('.offer-card').forEach(function (card) {
-    card.classList.toggle('selected', parseInt(card.getAttribute('data-index')) === index);
-  });
+  kartenMarkieren(index);
 
   guestForm.style.display = 'block';
   if (bookingStatus) bookingStatus.style.display = 'none';
@@ -1618,7 +1814,8 @@ function selectOffer(index) {
     extras_total: getUpsellTotal()
   });
 
-  guestForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  schrittMerken('formular');
+  schrittZeigen(guestForm);
 }
 
 // Upsell rendering
@@ -1965,6 +2162,7 @@ if (confirmBtn) {
       confirmBtn.innerHTML = confirmBtnHtml();
 
       if (data.success) {
+        buchungGesendet = true;
         var finalTotal = fullCents / 100;
         var confirmedData = {
           booking_id: data.confirmationId || '',
@@ -1998,7 +2196,7 @@ if (confirmBtn) {
         }
       } else {
         gtmPush('booking_error', { error_message: data.error || 'Booking failed', step: 'confirm_booking' });
-        showStatus('error', gastFehler(data.error) || data.error || (window.t ? window.t('booking.error_booking_failed') : 'Buchung fehlgeschlagen. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.'));
+        showStatus('error', gastFehler(data.error) || serverFehler(data.error));
       }
     })
     .catch(function (err) {
@@ -2016,11 +2214,10 @@ if (cancelBtn) {
   cancelBtn.addEventListener('click', function () {
     if (guestForm) guestForm.style.display = 'none';
     selectedOffer = null;
-    if (offersGrid) {
-      offersGrid.querySelectorAll('.offer-card').forEach(function (card) {
-        card.classList.remove('selected');
-      });
-    }
+    kartenMarkieren(-1);
+    // Abbrechen ist derselbe Schritt zurueck wie die Zurueck-Taste.
+    var st = window.history && window.history.state;
+    if (st && st.amBuchung === 'formular') { try { window.history.back(); } catch (e) { /* bleibt */ } }
   });
 }
 
