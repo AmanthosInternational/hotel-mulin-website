@@ -210,16 +210,16 @@ var RATE_PLAN_MAP = {
   'NONREFBB_IBE': {
     category: 'Non-Refundable',
     displayKey: 'booking.rateplan_nonrefbb_ibe',
-    displayFallback: 'Loyalty Rate, Non-Refundable',
+    displayFallback: 'Direct Rate, Non-Refundable',
     discountBadgeKey: 'booking.rateplan_loyalty_badge',
-    discountBadgeFallback: '11% Loyalty Discount'
+    discountBadgeFallback: '11% Direct Booking Discount'
   },
   'STANDARDBB_IBE': {
     category: 'Refundable',
     displayKey: 'booking.rateplan_standardbb_ibe',
     displayFallback: 'Standard Rate, Free Cancellation',
     discountBadgeKey: 'booking.rateplan_loyalty_badge',
-    discountBadgeFallback: '11% Loyalty Discount'
+    discountBadgeFallback: '11% Direct Booking Discount'
   }
 };
 
@@ -543,6 +543,14 @@ function getDayName(jsDayIdx) {
   // jsDayIdx: 0=Sunday..6=Saturday
   var ref = new Date(2024, 0, 7 + jsDayIdx); // 2024-01-07 was Sunday → idx 0
   return ref.toLocaleString(getLocaleTag(), { weekday: 'short' }).replace('.', '');
+}
+
+// Ergebniskopf wie das Suchfeld ("Fr, 15. Jan  →  So, 17. Jan") statt roh im ISO-Format (V5).
+function summaryDates(arrival, departure) {
+  var a = new Date(arrival + 'T00:00:00');
+  var b = new Date(departure + 'T00:00:00');
+  if (isNaN(a.getTime()) || isNaN(b.getTime())) return arrival + '  \u2192  ' + departure;
+  return fmtDate(a) + '  \u2192  ' + fmtDate(b);
 }
 
 function fmtDate(d) {
@@ -1446,7 +1454,7 @@ function renderOffers(data) {
   }
 
   html += '<div class="offers-summary">';
-  html += '<div class="offers-summary-dates">' + escapeHtml(data.arrival) + ' &mdash; ' + escapeHtml(data.departure) + '</div>';
+  html += '<div class="offers-summary-dates">' + escapeHtml(summaryDates(data.arrival, data.departure)) + '</div>';
   html += '<div class="offers-summary-detail">' + nights + ' ' + nightLabel + ' &middot; ' + guestSummary + '</div>';
   html += '</div>';
 
@@ -1851,6 +1859,8 @@ if (confirmBtn) {
       showStatus('error', window.t ? window.t('booking.validation_valid_email') : 'Bitte geben Sie eine gültige E-Mail-Adresse ein.');
       return;
     }
+    // Eine Meldung aus einem frueheren Klick bleibt sonst stehen, waehrend die Buchung laeuft (V5).
+    if (bookingStatus) bookingStatus.style.display = 'none';
 
     gtmPush('submit_booking', {
       location: 'Hotel Mulin',
