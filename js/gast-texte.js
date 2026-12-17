@@ -16,7 +16,7 @@
 'use strict';
 
 var GELTUNG = {
-  aufenthaltAb: '2027-01-28',
+  aufenthaltAb: '2027-01-07',
   sommerVon: '2027-07-18',
   sommerBis: '2027-08-15',
   rabatt: ''

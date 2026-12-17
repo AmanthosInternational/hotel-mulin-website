@@ -55,7 +55,7 @@ test('guest code hint: the sentence still offers both ways to decline', () => {
 
 test('every page loading js/gast-texte.js carries the new cache key', () => {
   for (const seite of ['index.html', 'sofortbuchung.html', 'gast.html']) {
-    assert.match(lies(seite), /js\/gast-texte\.js\?v=20261217hinweis"/, seite);
+    assert.match(lies(seite), /js\/gast-texte\.js\?v=20261217januar"/, seite);
   }
 });
 
