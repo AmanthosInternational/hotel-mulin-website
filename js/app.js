@@ -27,6 +27,24 @@ window.addEventListener('scroll', updateNav, { passive: true });
 // Initial nav state = top of page (default classes); check once after paint.
 requestAnimationFrame(updateNav);
 
+// ========== HERO UNDER THE CONTENT ==========
+// The hero is sticky and #revealWrapper slides over it. Once the wrapper's top
+// edge has passed the top of the viewport, the hero is fully covered, but
+// Lighthouse still measured its white h1 against the form lying on top of it
+// (contrast 1.22, stress test of 17.12.2026). Covered means invisible anyway, so
+// the hero content goes to opacity 0: axe skips it, screen readers keep the h1.
+var hero = document.getElementById('hero');
+var revealWrapper = document.getElementById('revealWrapper');
+
+function updateHeroCovered() {
+  if (!hero || !revealWrapper) return;
+  hero.classList.toggle('hero-covered', window.scrollY >= revealWrapper.offsetTop);
+}
+
+window.addEventListener('scroll', updateHeroCovered, { passive: true });
+window.addEventListener('resize', updateHeroCovered, { passive: true });
+requestAnimationFrame(updateHeroCovered);
+
 if (hamburger && navLinks) {
   hamburger.addEventListener('click', function () {
     var isOpen = navLinks.classList.toggle('open');

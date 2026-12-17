@@ -66,6 +66,9 @@
           crossorigin="anonymous" defer></script>
   <script src="/js/sentry-init.js" defer></script>
 
+  <!-- Test switch ?notrack=1 (js/notrack.js): synchronous, before every analytics call -->
+  <script src="/js/notrack.js?v=20261217notrack"></script>
+
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://plausible.io/js/pa-wxH1rs3S-BhPL7vkG6M0Q.js"></script>
   <script>
@@ -84,7 +87,7 @@
        Pfade hier absolut, weil die Fehlerseite unter jeder beliebigen URL
        ausgeliefert wird -- relativ wuerde sie ins Leere zeigen. -->
   <script src="/js/consent.js"></script>
-  <script defer src="/js/meta.js"></script>
+  <script defer src="/js/meta.js?v=20261217notrack"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
@@ -98,7 +101,8 @@
       (function () {
         var geholt = false;
         function laden() {
-          if (geholt) return;
+          // Test switch (js/notrack.js): never fetch gtag.js.
+          if (geholt || window.amNotrack) return;
           geholt = true;
           var s = document.createElement('script');
           s.async = true;

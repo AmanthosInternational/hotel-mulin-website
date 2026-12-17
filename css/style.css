@@ -2517,3 +2517,18 @@ body.hero-light .nav.scrolled .lang-toggle { color: rgba(44,44,44,.85); }
    im Fliesstext ist die Unterstreichung das einzige nichtfarbliche Merkmal. */
 .legal-container p a,
 .legal-container li a{text-decoration:underline;text-underline-offset:.15em}
+
+/* The hero lies fully under the content (js/app.js sets .hero-covered). Make its
+   content invisible so Lighthouse stops measuring the white h1 against the form
+   on top of it; screen readers keep the heading. */
+.hero.hero-covered > .container{opacity:0}
+
+/* Cookie banner on phones: at the top below the navigation instead of at the
+   bottom over "SUCHEN" (stress test of 17.12.2026, finding 12). Only position and
+   size; texts, buttons and consent logic stay in js/consent.js. The id beats the
+   class from consent.js, whose style is added to the head later. */
+@media (max-width:600px){
+  #am-consent-banner.am-consent{top:5rem;bottom:auto;left:.75rem;right:.75rem;padding:.75rem 1rem;font-size:.85rem;line-height:1.45;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.35)}
+  #am-consent-banner .am-consent-inner{gap:.6rem 1rem}
+  #am-consent-banner .am-consent-btn{padding:.55rem 1rem;min-width:0}
+}
