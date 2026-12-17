@@ -11,7 +11,7 @@
     @font-face{font-family:'Inter';font-style:normal;font-weight:400 700;font-display:swap;src:url(./assets/fonts/Inter.woff2) format('woff2')}
     @font-face{font-family:'Playfair Display';font-style:normal;font-weight:400 700;font-display:swap;src:url(./assets/fonts/PlayfairDisplay.woff2) format('woff2')}
   </style>
-  <link rel="stylesheet" href="./css/style.min.css?v=20260821a11y">
+  <link rel="stylesheet" href="./css/style.min.css?v=20261217banner">
   <link rel="icon" type="image/png" href="./assets/images/logo-white.png">
   <meta name="theme-color" content="#22302a">
   <style>
@@ -34,6 +34,8 @@
           integrity="sha384-IDGicfmkFBjzbyXFRgxkdVAjmPeBqxWZUv7oUbKSCAc+OEMdNXzrciXnPJzd17Xc"
           crossorigin="anonymous" defer></script>
   <script src="./js/sentry-init.js" defer></script>
+  <!-- Test switch ?notrack=1 (js/notrack.js): synchronous, before every analytics call -->
+  <script src="./js/notrack.js?v=20261217notrack"></script>
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://plausible.io/js/pa-wxH1rs3S-BhPL7vkG6M0Q.js"></script>
   <script>
@@ -43,7 +45,7 @@
   <!-- Google Analytics 4 (eigene Property). consent.js laedt SYNCHRON und VOR dem
        gtag-Loader: nur so stehen die Consent-Defaults, bevor gtag konfiguriert. -->
   <script src="./js/consent.js"></script>
-  <script defer src="./js/meta.js"></script>
+  <script defer src="./js/meta.js?v=20261217notrack"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
@@ -57,7 +59,8 @@
       (function () {
         var geholt = false;
         function laden() {
-          if (geholt) return;
+          // Test switch (js/notrack.js): never fetch gtag.js.
+          if (geholt || window.amNotrack) return;
           geholt = true;
           var s = document.createElement('script');
           s.async = true;

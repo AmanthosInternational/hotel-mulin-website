@@ -83,7 +83,11 @@ test('Seite laedt Skripte und Stylesheet nach K5, consent.js synchron vor meta.j
   const consent = src.find((s) => s.pfad === 'js/consent.js');
   assert.doesNotMatch(consent.attr, /\b(defer|async)\b/);
   assert.ok(pfade.indexOf('js/consent.js') < pfade.indexOf('js/meta.js'));
-  for (const s of src.filter((x) => x.pfad.startsWith('js/') && x.pfad !== 'js/consent.js')) {
+  // Changed 17.12.2026 (test switch, stress test finding 11): js/notrack.js has to run
+  // synchronously before the Plausible snippet, like consent.js before gtag, so it is
+  // the second exception. Its order is pinned in tests/notrack.test.mjs.
+  const synchron = ['js/consent.js', 'js/notrack.js'];
+  for (const s of src.filter((x) => x.pfad.startsWith('js/') && !synchron.includes(x.pfad))) {
     assert.match(s.attr, /\bdefer\b/, s.pfad);
   }
 });

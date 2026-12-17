@@ -40,7 +40,14 @@
   var UTM_FELDER = ['utm_source', 'utm_medium', 'utm_campaign'];
   var geladen = false;
 
+  // Test switch (js/notrack.js): while it is on, this file acts as if there were
+  // no consent: no pixel, no event, no click ids.
+  function testbetrieb() {
+    try { return window.amNotrack === true; } catch (e) { return false; }
+  }
+
   function zustimmung() {
+    if (testbetrieb()) { return false; }
     try {
       return window.amConsent && window.amConsent.get() === 'granted';
     } catch (e) { return false; }
@@ -172,7 +179,7 @@
   // ---- Pixel ---------------------------------------------------------------
 
   function pixelLaden() {
-    if (geladen || !PIXEL_ID) { return; }
+    if (geladen || !PIXEL_ID || testbetrieb()) { return; }
     geladen = true;
     try {
       /* eslint-disable */

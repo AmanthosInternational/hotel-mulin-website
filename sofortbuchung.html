@@ -30,6 +30,9 @@
   <link rel="icon" type="image/png" href="./assets/images/logo-white.png">
   <meta name="theme-color" content="#22302a">
 
+  <!-- Test switch ?notrack=1 (js/notrack.js): synchronous, before every analytics call -->
+  <script src="./js/notrack.js?v=20261217notrack"></script>
+
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://plausible.io/js/pa-wxH1rs3S-BhPL7vkG6M0Q.js"></script>
   <script>
@@ -38,7 +41,7 @@
   </script>
   <!-- consent.js synchron und vor meta.js, wie auf der Startseite. -->
   <script src="./js/consent.js"></script>
-  <script defer src="./js/meta.js"></script>
+  <script defer src="./js/meta.js?v=20261217notrack"></script>
 </head>
 <body>
   <header class="sf-kopf">
@@ -65,7 +68,7 @@
   <script src="./js/deeplink.js?v=20261121meta" defer></script>
   <script src="./js/sofort-kern.js?v=20261215gast" defer></script>
   <script src="./js/sofort-seite.js?v=20261215gast" defer></script>
-  <script src="./js/gast-texte.js?v=20261215gast" defer></script>
+  <script src="./js/gast-texte.js?v=20261217hinweis" defer></script>
   <script src="./js/gast-code.js?v=20261215gast" defer></script>
   <script src="./js/zahlung.js?v=20261216zahlknopf" defer></script>
   <script src="./js/sofort-buchen.js?v=20261215gast" defer></script>

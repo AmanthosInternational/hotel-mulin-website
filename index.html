@@ -36,7 +36,7 @@
 
   <!-- Preload critical assets for speed -->
   <link rel="preload" as="image" fetchpriority="high" imagesrcset="./assets/images/hero-berge-800.jpg 800w, ./assets/images/hero-berge-1280.jpg 1280w, ./assets/images/hero-berge-1920.jpg 1920w" imagesizes="100vw">
-  <link rel="preload" href="./css/style.min.css?v=20260821a11y" as="style">
+  <link rel="preload" href="./css/style.min.css?v=20261217banner" as="style">
 
   <!-- Security headers -->
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
@@ -56,7 +56,7 @@
   </style>
 
   <!-- Styles -->
-  <link rel="stylesheet" href="./css/style.min.css?v=20260821a11y">
+  <link rel="stylesheet" href="./css/style.min.css?v=20261217banner">
 
   <!-- Favicons -->
   <link rel="icon" type="image/png" href="./assets/images/logo-white.png">
@@ -323,6 +323,8 @@
           integrity="sha384-IDGicfmkFBjzbyXFRgxkdVAjmPeBqxWZUv7oUbKSCAc+OEMdNXzrciXnPJzd17Xc"
           crossorigin="anonymous" defer></script>
   <script src="./js/sentry-init.js" defer></script>
+  <!-- Test switch ?notrack=1 (js/notrack.js): synchronous, before every analytics call -->
+  <script src="./js/notrack.js?v=20261217notrack"></script>
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://plausible.io/js/pa-wxH1rs3S-BhPL7vkG6M0Q.js"></script>
   <script>
@@ -332,7 +334,7 @@
   <!-- Google Analytics 4 (eigene Property). consent.js laedt SYNCHRON und VOR dem
        gtag-Loader: nur so stehen die Consent-Defaults, bevor gtag konfiguriert. -->
   <script src="./js/consent.js"></script>
-  <script defer src="./js/meta.js"></script>
+  <script defer src="./js/meta.js?v=20261217notrack"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
@@ -346,7 +348,8 @@
       (function () {
         var geholt = false;
         function laden() {
-          if (geholt) return;
+          // Test switch (js/notrack.js): never fetch gtag.js.
+          if (geholt || window.amNotrack) return;
           geholt = true;
           var s = document.createElement('script');
           s.async = true;
@@ -1094,9 +1097,9 @@
     });
   </script>
   <script src="./js/i18n.min.js?v=20260906fbl" defer></script>
-  <script src="./js/app.min.js?v=20260910text" defer></script>
+  <script src="./js/app.min.js?v=20261217hero" defer></script>
   <script src="./js/deeplink.js?v=20261121meta" defer></script>
-<script src="./js/gast-texte.js?v=20261215gast" defer></script>
+<script src="./js/gast-texte.js?v=20261217hinweis" defer></script>
 <script src="./js/gast-code.js?v=20261215gast" defer></script>
 <script src="./js/zahlung.js?v=20261216zahlknopf" defer></script>
 <script src="./js/booking.min.js?v=20261217v6" defer></script>

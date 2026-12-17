@@ -77,8 +77,8 @@ var TEXTE = {
     knopfWiderspruch: 'Keine Nachrichten mehr erhalten',
     knopfLoeschen: 'Nein danke, bitte löschen Sie meine Daten',
     c1Vor: 'Wir verwenden Ihre E-Mail-Adresse auch, um Sie gelegentlich über Angebote des Hotel Mulin ' +
-      'zu informieren. Sie können das jederzeit ablehnen: ',
-    c1Link: 'hier',
+      'zu informieren. Sie können das jederzeit ablehnen, ',
+    c1Link: 'auf unserer Seite zum Widerspruch',
     c1Nach: ' oder mit dem Abmeldelink in jeder Nachricht.',
     c2: 'Ja, ich möchte den Newsletter des Hotel Mulin erhalten (vier bis sechs Mal im Jahr, jederzeit abbestellbar).',
     feldOkMit: 'Ihr Gästecode gilt: {rabatt} Prozent auf den nicht erstattbaren Preis.',
@@ -135,8 +135,8 @@ var TEXTE = {
     knopfWiderspruch: 'No more messages',
     knopfLoeschen: 'No thank you, please delete my details',
     c1Vor: 'We also use your email address to tell you now and then about offers from Hotel Mulin. ' +
-      'You can decline this at any time: ',
-    c1Link: 'here',
+      'You can decline this at any time ',
+    c1Link: 'on our opt-out page',
     c1Nach: ' or with the unsubscribe link in every message.',
     c2: 'Yes, I would like to receive the Hotel Mulin newsletter (four to six times a year, ' +
       'unsubscribe at any time).',
