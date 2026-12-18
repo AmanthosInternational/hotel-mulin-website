@@ -606,6 +606,40 @@ test('Messung: sofort_fehler mit 409, 429, fehler und ohne_ziel; sofort_datum na
   }
 });
 
+// Klickpfad-Test 18.12.2026, Befund K2: im ersten Bildschirm am Telefon stand kein Preis,
+// die erste ab-Zeile lag bei 812 px unter dem Einwilligungsbanner. Dieselbe Zeile der ersten
+// Karte steht deshalb zusaetzlich unter der Einleitung, vor Bewertung und Telefon.
+const kopfAb = (s) => s.main.kinder.find((k) => k.hat('sf-kopfab')) || null;
+
+test('erster Bildschirm: ab-Zeile der ersten Karte unter der Einleitung, vor dem Vertrauensblock', async () => {
+  const s = seite();
+  await ruhe();
+  const kopf = kopfAb(s);
+  assert.ok(kopf, 'Zeile da');
+  assert.equal(kopf.textContent, FESTTAGE.titel + ': ' + AB_ZEILE);
+  assert.ok(s.main.kinder.indexOf(kopf) < s.main.kinder.indexOf(block(s)), 'vor Bewertung und Telefon');
+  assert.ok(s.main.kinder.indexOf(kopf) < s.main.kinder.indexOf(s.liste), 'vor den Karten');
+  assert.equal(s.text('k6-festtage', 'sf-ab'), AB_ZEILE, 'die Karte behaelt ihre Zeile');
+  // Anzeige Januar: deren Karte steht zuerst, also auch ihre Zeile oben.
+  const j = seite({ suche: ANZEIGE('mulin-januar-202701') });
+  await ruhe();
+  assert.equal(kopfAb(j).textContent, JANUAR.titel + ': ' + AB_ZEILE);
+  assert.equal(j.main.kinder.filter((k) => k.hat('sf-kopfab')).length, 1, 'genau eine Zeile');
+});
+
+test('erster Bildschirm: ohne Live-Preis bleibt die Zeile leer, ohne Karten gibt es keine', async () => {
+  const f = seite({ antwort: () => 'netz' });
+  await ruhe();
+  assert.equal(kopfAb(f).textContent, '');
+  const ohneAb = seite({ angebote: [OHNE] });
+  await ruhe();
+  assert.equal(kopfAb(ohneAb).textContent, '', 'erste Karte ohne ab_anreise');
+  const leer = seite({ angebote: [] });
+  await ruhe();
+  assert.equal(kopfAb(leer), null);
+  assert.match(lies('css/sofort.css'), /\.sf-kopfab:empty/, 'leer unsichtbar');
+});
+
 test('statisch: ES5, kein fbq, kein Gedankenstrich und kein scharfes s, hoechstens 500 Zeilen je Produktivdatei', () => {
   for (const p of ['js/sofort-kern.js', 'js/sofort-seite.js', 'js/sofort-buchen.js', 'css/sofort.css']) {
     const roh = lies(p);

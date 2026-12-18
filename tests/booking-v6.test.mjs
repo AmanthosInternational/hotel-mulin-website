@@ -202,7 +202,10 @@ test('Sprung zu einem anderen Abschnitt bleibt beim Browser', () => {
 test('Verdrahtung: Verlauf, Abbrechen, Formularanfang statt Mitte', () => {
   assert.match(SRC, /window\.addEventListener\('popstate'/);
   assert.match(SRC, /renderOffers\(data\);\n    schrittMerken\('angebote'\);/);
-  assert.match(SRC, /schrittMerken\('formular'\);\n  schrittZeigen\(guestForm\);/);
+  // Geaendert mit dem Klickpfad-Fix (18.12., Befund K1): ein Tipp fuehrt weiter an den
+  // Formularanfang, die Vorauswahl aus dem Direktlink zeigt die gewaehlte Karte; das Verhalten
+  // beider Wege prueft tests/booking-direktlink.test.mjs.
+  assert.match(SRC, /schrittMerken\('formular'\);\n[\s\S]{0,600}?schrittZeigen\(karte \|\| guestForm\);/);
   assert.ok(!SRC.includes("guestForm.scrollIntoView({ behavior: 'smooth', block: 'center' })"));
   const abbrechen = SRC.slice(SRC.indexOf("cancelBtn.addEventListener('click'"));
   assert.match(abbrechen.slice(0, 600), /amBuchung === 'formular'\) \{ try \{ window\.history\.back\(\);/);
@@ -286,5 +289,8 @@ test('CSP erlaubt die Sourcemaps von Sentry', () => {
 test('ausgeliefertes Buendel und Cache-Schluessel', () => {
   const min = lies('js/booking.min.js');
   assert.ok(min.includes('amBuchung') && min.includes('popstate') && min.includes('error_rate_gone') && min.includes('aria-haspopup'));
-  assert.match(INDEX, /js\/booking\.min\.js\?v=20261217v6"/);
+  // Geaendert mit dem Klickpfad-Fix (18.12., tests/booking-direktlink.test.mjs): jeder spaetere
+  // Stand hebt den Schluessel wieder; geprueft wird, dass er nicht mehr vor V6 steht.
+  assert.match(INDEX, /js\/booking\.min\.js\?v=[a-z0-9]+"/);
+  assert.ok(!INDEX.includes('booking.min.js?v=20261216') && !INDEX.includes('booking.min.js?v=20261121'));
 });
