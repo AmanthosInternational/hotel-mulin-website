@@ -130,7 +130,9 @@ h1 { font-family: var(--sf-titel); font-size: clamp(1.7rem, 6vw, 2.5rem); line-h
 
 /* K6 (Segment 11): ab-Zeile, Vertrauensblock vor den Karten, Ratenwahl und Stornosatz. */
 .sf-ab { font-weight: 600; color: var(--sf-gruen); margin: -.5rem 0 1rem; }
-.sf-ab:empty, .sf-wahl:empty { display: none; }
+.sf-ab:empty, .sf-wahl:empty, .sf-kopfab:empty { display: none; }
+/* Befund K2 (18.12.2026): ab-Zeile der ersten Karte im ersten Bildschirm, unter der Einleitung. */
+.sf-kopfab { font-weight: 600; color: var(--sf-gruen); margin: -1rem 0 1.25rem; }
 .sf-vertrauen { margin: 0 0 1.5rem; padding: .85rem 1rem; background: var(--sf-grund-alt); border-radius: var(--sf-radius); }
 .sf-vertrauen p { margin: .15rem 0; }
 .sf-fragen a { font-weight: 600; white-space: nowrap; }

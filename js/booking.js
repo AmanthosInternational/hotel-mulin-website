@@ -611,7 +611,7 @@ document.addEventListener('languageChanged', function () {
         renderOffers({ offers: currentOffers, nights: getBookingNights(), adults: searchParams.adults, arrival: searchParams.arrival, departure: searchParams.departure });
       }
     }
-    if (selectedOffer) gastZeichnen();
+    if (selectedOffer) { gastZeichnen(); renderUpsells(); }
     if (typeof syncInputs === 'function') syncInputs();
   } catch (e) {}
 });
@@ -1360,7 +1360,7 @@ function applyDeepLinkToOffers() {
       if (idx >= 0) {
         deepLinkPreselected = true;
         deepLinkOfferIndex = idx;
-        selectOffer(idx);
+        selectOffer(idx, true);
       }
     } else if (deepLinkOfferIndex >= 0) {
       // Der Sprachwechsel rendert die Liste neu und wirft die Markierung weg;
@@ -1780,7 +1780,7 @@ function renderOfferCard(offer, categoryClass, index, isBestPrice) {
   return html;
 }
 
-function selectOffer(index) {
+function selectOffer(index, ausDirektlink) {
   selectedOffer = currentOffers[index];
   if (!selectedOffer || !guestForm) return;
 
@@ -1815,7 +1815,21 @@ function selectOffer(index) {
   });
 
   schrittMerken('formular');
-  schrittZeigen(guestForm);
+  // Vorauswahl aus dem Direktlink (Befund K1, Klickpfad 18.12.2026): der Gast sieht die
+  // gewaehlte Karte mit Zimmer und Preis. Der Anfang des Formulars sind die Zusatzleistungen,
+  // dort landete der Direktlink rund 1500 px unter dem Preis. Ein Tipp fuehrt wie bisher
+  // an den Anfang des Formulars.
+  var karte = ausDirektlink && offersGrid ? offersGrid.querySelector('.offer-card[data-index="' + index + '"]') : null;
+  schrittZeigen(karte || guestForm);
+}
+
+// Text aus der Sprachdatei. Solange sie laedt, gibt window.t den Schluessel zurueck; beim
+// Direktlink kommen die Angebote oft vorher (Befund K4: "CHF 25.00 / booking.per_day").
+// Dann gilt der Ersatz in der Sprache der Seite.
+function textOder(key, de, en) {
+  var v = window.t ? window.t(key) : null;
+  if (v && v !== key) return v;
+  return (window.getLang && window.getLang() === 'en') ? en : de;
 }
 
 // Upsell rendering
@@ -1828,7 +1842,10 @@ function renderUpsells() {
     var desc = window.t ? window.t(item.descKey) : item.descFallback;
     if (name === item.nameKey) name = item.nameFallback;
     if (desc === item.descKey) desc = item.descFallback;
-    html += '<div class="upsell-card" data-upsell-id="' + item.id + '" tabindex="0" role="checkbox" aria-checked="false">';
+    // Neu gezeichnet wird auch nach dem Laden der Sprachdatei: die Auswahl bleibt markiert.
+    var gewaehlt = !!selectedUpsells[item.id];
+    html += '<div class="upsell-card' + (gewaehlt ? ' selected' : '') + '" data-upsell-id="' + item.id +
+      '" tabindex="0" role="checkbox" aria-checked="' + gewaehlt + '">';
     html += '<span class="upsell-card-icon">' + item.icon + '</span>';
     html += '<div class="upsell-card-info">';
     html += '<div class="upsell-card-name">' + escapeHtml(name) + '</div>';
@@ -1836,7 +1853,7 @@ function renderUpsells() {
     html += '</div>';
     var priceCents = Math.round(item.price * 100);
     var priceLabel = 'CHF ' + (priceCents / 100).toFixed(2);
-    if (item.perDay) priceLabel += ' / ' + (window.t ? window.t('booking.per_day') : 'Tag');
+    if (item.perDay) priceLabel += ' / ' + textOder('booking.per_day', 'Tag', 'day');
     html += '<span class="upsell-card-price">' + priceLabel + '</span>';
     html += '<div class="upsell-card-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>';
     html += '</div>';

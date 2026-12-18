@@ -246,6 +246,7 @@ function abZeile(k, status, daten) {
   if (!r || !r.offer) { return; }
   var s = storno(r.offer);
   k.teile.ab.textContent = TEXT.ab + summeText(r.summe, k.angebot) + (s && s.art === 'flexibel' ? '' : TEXT.abZusatz);
+  if (k.kopf) { k.kopf.textContent = k.angebot.titel + ': ' + k.teile.ab.textContent; }
 }
 
 // Vorauswahl auf der Karte der Anzeige: ab, sonst der erste Anreisetag, bei ausgebucht der
@@ -377,6 +378,10 @@ function start() {
   for (var j = 0; j < gueltig.length; j++) {
     if (gueltig[j].id === pid) { gueltig.unshift(gueltig.splice(j, 1)[0]); break; }
   }
+  // Erster Bildschirm (Befund K2, Klickpfad 18.12.2026): die ab-Zeile der ersten Karte steht
+  // zusaetzlich unter der Einleitung, vor Bewertung und Telefon; leer bleibt sie unsichtbar.
+  var kopf = el('p', 'sf-kopfab');
+  try { liste.parentNode.insertBefore(kopf, liste); } catch (e) { kopf = null; }
   vertrauen(liste);
   for (var i = 0; i < gueltig.length; i++) {
     try { gezeigt.push(karte(liste, gueltig[i])); } catch (e) { /* naechstes Angebot */ }
@@ -384,7 +389,8 @@ function start() {
   if (!gezeigt.length) {
     melde(liste, 'Zurzeit gibt es hier kein Sofortangebot.', true);
     zaehle('sofort_ansicht', 'keine', 'verweis');
-  }
+    if (kopf) { kopf.parentNode.removeChild(kopf); }
+  } else { gezeigt[0].kopf = kopf; }
   laden(gezeigt, pid);
 }
 
