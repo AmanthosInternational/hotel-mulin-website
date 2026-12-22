@@ -476,9 +476,9 @@ async function getippt(opts = {}) {
   return s;
 }
 
-test('Ratenwahl: zwei Knoepfe, nicht erstattbar vorgewaehlt, Betrag, Mehrpreis und Stornosatz', async () => {
+test('Ratenwahl: zwei Knoepfe, flexibel zuerst, nicht erstattbar vorgewaehlt, Betrag, Mehrpreis und Stornosatz', async () => {
   const s = await getippt();
-  const [nonref, flex] = s.raten('k6-januar');
+  const [flex, nonref] = s.raten('k6-januar');
   assert.equal(s.text('k6-januar', 'sf-wahl').startsWith('Rate wählen'), true);
   assert.equal(nonref.getAttribute('aria-pressed'), 'true');
   assert.equal(flex.getAttribute('aria-pressed'), 'false');
@@ -497,7 +497,7 @@ test('Ratenwechsel: Preiszeile 630.00, genau ein weiteres oeffnen, POST-Body mit
   const s = await getippt();
   const f = felder(s.form('k6-januar'));
   for (const [k, v] of Object.entries(TESTGAST)) f[k].value = v;
-  const [nonref, flex] = s.raten('k6-januar');
+  const [flex, nonref] = s.raten('k6-januar');
   flex.click();
   assert.equal(s.text('k6-januar', 'sf-preis'), ENDPREIS(FLEX));
   assert.equal(flex.getAttribute('aria-pressed'), 'true');
@@ -569,7 +569,7 @@ test('Messung: sofort_formular einmal je Seitenaufruf, sofort_rate, sofort_absen
   let f = felder(s.form('k6-januar'));
   f.vorname.ausloesen('focus');
   f.email.ausloesen('focus');
-  s.raten('k6-januar')[1].click();
+  s.raten('k6-januar')[0].click();
   f = felder(s.form('k6-januar'));
   f.nachname.ausloesen('focus');
   s.form('k6-januar').ausloesen('submit');

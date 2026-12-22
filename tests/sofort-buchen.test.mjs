@@ -219,9 +219,13 @@ test('oeffnen zeigt drei Pflichtfelder, Telefon freiwillig, Endpreis aus gesamt(
   assert.equal(f.felder.telefon.getAttribute('required'), null, 'Telefon freiwillig');
   assert.equal(f.felder.email.getAttribute('type'), 'email');
   assert.equal(f.felder.telefon.getAttribute('type'), 'tel');
-  assert.equal(f.knopf.textContent, 'Jetzt buchen');
+  assert.equal(f.knopf.textContent, 'Weiter zur Zahlung · CHF 492.00');
   assert.equal(f.knopf.getAttribute('type'), 'submit');
   assert.ok(f.form.textContent.includes('CHF 492.00'), 'Endpreis aus gesamt() sichtbar');
+  // Wie am letzten Knopf der Hauptstrecke (locales/de.json booking.pay_hint und pay_hint_language).
+  const b = JSON.parse(readFileSync(new URL('../locales/de.json', import.meta.url), 'utf8')).booking;
+  assert.ok(f.form.textContent.includes(b.pay_hint.replace('{frist}', '90') + ' ' + b.pay_hint_language),
+    'voller Betrag, Karte, 90 Minuten und Sprache der Zahlungsseite');
   assert.deepEqual(ctx.kern.filter((k) => k[0] === 'gesamt').map((k) => k.slice(1)), [[AUSWAHL.offer, 2, 0]]);
   assert.equal(f.hinweis.hidden, true);
   assert.equal(ctx.r.posts.length, 0);
@@ -322,7 +326,7 @@ test('anderer Fehler: Hinweis mit Verweis auf die Buchungsmaske, Knopf wieder fr
     assert.ok(maske[0].endsWith('#booking'));
     assert.deepEqual(ctx.meta.map((m) => m[0]), ['begin_checkout'], modus + ': kein booking_confirmed');
     assert.equal(f.knopf.disabled, false, modus + ': neuer Versuch moeglich');
-    assert.equal(f.knopf.textContent, 'Jetzt buchen');
+    assert.equal(f.knopf.textContent, 'Weiter zur Zahlung · CHF 492.00');
     assert.deepEqual(ctx.konsole, [], modus + ': nichts in der Konsole');
   }
 });

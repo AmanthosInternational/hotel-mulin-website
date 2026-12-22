@@ -186,8 +186,10 @@ function raten(teile, auswahl, r) {
     return oeffne(teile, auswahl);
   }
   var mehr = Math.round((fs.gesamt - r.summe.gesamt) * 100) / 100;
-  var wahl = [[auswahl.offer, r.summe, TEXT.nonref + chf(r.summe.gesamt), s],
-    [flex, fs, TEXT.flex + chf(fs.gesamt) + (mehr > 0 ? ' (' + chf(mehr) + TEXT.mehr : ''), storno(flex)]];
+  // Flexibel zuerst (flexOffer liefert sie nur mit einer Frist in der Zukunft); vorgewaehlt
+  // bleibt die Rate des Angebots, zu der die Preiszeile und die ab-Zeile gehoeren.
+  var wahl = [[flex, fs, TEXT.flex + chf(fs.gesamt) + (mehr > 0 ? ' (' + chf(mehr) + TEXT.mehr : ''), storno(flex), 'flexibel'],
+    [auswahl.offer, r.summe, TEXT.nonref + chf(r.summe.gesamt), s, 'nicht_erstattbar']];
   var gruppe = el('div', 'sf-raten');
   gruppe.setAttribute('role', 'group');
   gruppe.setAttribute('aria-label', TEXT.raten);
@@ -196,7 +198,7 @@ function raten(teile, auswahl, r) {
   wahl.forEach(function (w, i) {
     var b = el('button', 'sf-rate');
     b.type = 'button';
-    b.setAttribute('aria-pressed', i ? 'false' : 'true');
+    b.setAttribute('aria-pressed', w[0] === auswahl.offer ? 'true' : 'false');
     b.appendChild(el('span', 'sf-rate-name', w[2]));
     b.appendChild(el('span', 'sf-rate-satz', stornoSatz(w[3])));
     b.addEventListener('click', function () {
@@ -204,7 +206,7 @@ function raten(teile, auswahl, r) {
       knoepfe[1 - i].setAttribute('aria-pressed', 'false');
       b.setAttribute('aria-pressed', 'true');
       teile.preis.textContent = summeText(w[1], auswahl.angebot) + TEXT.inklusive;
-      zaehle('sofort_rate', auswahl.angebot.id, i ? 'flexibel' : 'nicht_erstattbar');
+      zaehle('sofort_rate', auswahl.angebot.id, w[4]);
       oeffne(teile, { angebot: auswahl.angebot, offer: w[0], anreise: auswahl.anreise, abreise: auswahl.abreise,
         erwachsene: auswahl.erwachsene, kinder: auswahl.kinder });
     });

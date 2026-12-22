@@ -1638,6 +1638,13 @@ function soldOutMicrodata() {
     + '</div></div>';
 }
 
+// Kostenlose Stornierung noch moeglich: nur mit einer Frist, die in der Zukunft liegt.
+// Nach Ablauf liefert Apaleo den Zeitpunkt der Abfrage als Frist.
+function nochStornierbar(offer) {
+  var fee = offer.cancellationFee || {};
+  return offer.category === 'Refundable' && Date.parse(fee.dueDateTime || '') > Date.now();
+}
+
 function renderOffers(data) {
   var html = '';
   var nights = data.nights || 1;
@@ -1663,7 +1670,10 @@ function renderOffers(data) {
   var refundable = currentOffers.filter(function (o) { return o.category === 'Refundable'; });
   var nonRefundable = currentOffers.filter(function (o) { return o.category === 'Non-Refundable'; });
 
-  if (nonRefundable.length > 0) {
+  // Die flexible Rate steht zuerst, solange sie noch kostenlos stornierbar ist. Danach
+  // bringt sie dem Gast nichts mehr, und der guenstigere Preis steht wieder oben.
+  function nichtErstattbar() {
+    if (!nonRefundable.length) return;
     html += '<h2 class="offers-category-title">' + (window.t ? window.t('booking.best_price_label') : 'Bester Preis') + '</h2>';
     html += '<div class="offers-grid-wrap">';
     nonRefundable.forEach(function (offer) {
@@ -1671,7 +1681,8 @@ function renderOffers(data) {
     });
     html += '</div>';
   }
-  if (refundable.length > 0) {
+  function flexibel() {
+    if (!refundable.length) return;
     html += '<h2 class="offers-category-title">' + (window.t ? window.t('booking.flexible_label') : 'Flexibel') + '</h2>';
     html += '<div class="offers-grid-wrap">';
     refundable.forEach(function (offer) {
@@ -1679,6 +1690,8 @@ function renderOffers(data) {
     });
     html += '</div>';
   }
+  if (refundable.some(nochStornierbar)) { flexibel(); nichtErstattbar(); }
+  else { nichtErstattbar(); flexibel(); }
 
   html += '</div>';
 
@@ -2041,6 +2054,7 @@ function payHintText() {
   var fee = selectedOffer.cancellationFee || {};
   var due = selectedOffer.category !== 'Non-Refundable' && fee.dueDateTime ? formatPolicyDate(fee.dueDateTime) : '';
   if (due) text += ' ' + tFallback('booking.pay_hint_free_until', 'Kostenlose Stornierung bis {datum}.').replace('{datum}', due);
+  text += ' ' + tFallback('booking.pay_hint_language', 'Die Zahlungsseite erscheint in der Sprache Ihres Browsers, Sie können sie dort umstellen.');
   return text;
 }
 function updatePayHint() {
