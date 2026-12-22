@@ -58,7 +58,7 @@ test('Zurueck-Taste: offener Stand, nach dem Schliessen ist das Formular wieder 
   await s.zurueckAusSpeicher();
   assert.equal(s.ansicht, 'offen');
   s.knopf('amz-zu').click();
-  assert.deepEqual([s.dialog, knopf.disabled, knopf.textContent], [null, false, 'Jetzt buchen']);
+  assert.deepEqual([s.dialog, knopf.disabled, knopf.textContent], [null, false, 'Weiter zur Zahlung · CHF 492.00']);
 });
 
 test('spaeter bezahlt: payment_completed einmal ueber amMeta, mit dem Betrag der Buchung', async () => {

@@ -172,5 +172,8 @@ test('ausgeliefertes Buendel und Cache-Schluessel', () => {
   const min = lies('js/booking.min.js');
   assert.ok(min.includes('"day"'), 'K4: Ersatztext im Buendel');
   assert.ok(min.includes('" selected":""'), 'K4: Markierung beim Neuzeichnen im Buendel');
-  assert.match(INDEX, /js\/booking\.min\.js\?v=20261218direktlink"/);
+  // Geaendert mit dem Sprachhinweis (22.12.2026): jeder spaetere Stand hebt den Schluessel
+  // wieder; geprueft wird, dass er nicht mehr auf dem Stand davor steht.
+  assert.match(INDEX, /js\/booking\.min\.js\?v=[a-z0-9]+"/);
+  assert.ok(!INDEX.includes('booking.min.js?v=20261217'));
 });

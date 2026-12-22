@@ -46,8 +46,10 @@ var TEXT = {
   titel: 'Ihre Angaben',
   preis: 'Gesamtpreis ',
   preisZusatz: ', inklusive MWST und Kurtaxe',
-  zahlung: 'Nach dem Klick geht es weiter zur sicheren Zahlung.',
-  knopf: 'Jetzt buchen',
+  // Wie am letzten Knopf der Hauptstrecke (booking.pay_hint, pay_continue).
+  zahlung: 'Sie bezahlen jetzt den vollen Betrag per Karte. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.',
+  sprache: 'Die Zahlungsseite erscheint in der Sprache Ihres Browsers, Sie können sie dort umstellen.',
+  knopf: 'Weiter zur Zahlung',
   laeuft: 'Wird gebucht ...',
   weiter: 'Weiter zur Zahlung ...',
   pflicht: 'Bitte füllen Sie Vorname, Nachname und eine gültige E-Mail-Adresse aus.',
@@ -98,6 +100,12 @@ function leeren(e) { while (e.firstChild) { e.removeChild(e.firstChild); } }
 function verweis(href, text) { var a = el('a', '', text); a.setAttribute('href', href); return a; }
 
 function betrag(x) { return 'CHF ' + (Math.round(Number(x) * 100) / 100).toFixed(2); }
+
+// Die Frist kommt aus js/zahlung.js wie auf der Hauptstrecke, ohne das Modul 90 Minuten.
+function zahlungText() {
+  var frist = (window.amZahlung && window.amZahlung.FRIST_MIN) || 90;
+  return TEXT.zahlung.replace('{frist}', String(frist)) + ' ' + TEXT.sprache;
+}
 
 function paar(k, v) { return k + '=' + encodeURIComponent(v); }
 
@@ -220,7 +228,7 @@ function oeffnen(behaelter, auswahl) {
   if (alt) { alt.f = felder; } else { frueher.push({ b: behaelter, f: felder }); }
   form.appendChild(el('p', 'sofort-buchen-preis', TEXT.preis + betrag(preis.gesamt) + TEXT.preisZusatz));
   form.appendChild(el('p', 'sofort-buchen-storno', stornoSatz(s)));
-  form.appendChild(el('p', 'sofort-buchen-zahlung', TEXT.zahlung));
+  form.appendChild(el('p', 'sofort-buchen-zahlung', zahlungText()));
   // Ein neues Kaestchen ist nie angekreuzt, auch nicht nach erneutem oeffnen.
   var baustein = gastBaustein(auswahl), haken = null;
   if (baustein) {
@@ -232,7 +240,8 @@ function oeffnen(behaelter, auswahl) {
       form.appendChild(gastKaestchen);
     } catch (e) { baustein = null; haken = null; }
   }
-  var knopf = el('button', 'sofort-buchen-knopf', TEXT.knopf);
+  var aufschrift = TEXT.knopf + ' · ' + betrag(preis.gesamt);
+  var knopf = el('button', 'sofort-buchen-knopf', aufschrift);
   knopf.setAttribute('type', 'submit');
   form.appendChild(knopf);
   form.appendChild(hinweis);
@@ -242,15 +251,15 @@ function oeffnen(behaelter, auswahl) {
   behaelter.appendChild(form);
 
   // dies.zu bleibt nach 409 und 429 gesetzt: dieses Formular versucht es nicht nochmals.
-  var dies = aktiv = { knopf: knopf, hinweis: hinweis, auswahl: auswahl, zu: false };
-  if (sperre) { knopf.disabled = true; knopf.textContent = TEXT[sperre] || TEXT.knopf; }
+  var dies = aktiv = { knopf: knopf, hinweis: hinweis, auswahl: auswahl, aufschrift: aufschrift, zu: false };
+  if (sperre) { knopf.disabled = true; knopf.textContent = TEXT[sperre] || aufschrift; }
   if (sperre === 'eingegangen') { melden(hinweis, TEXT.ohneZiel, null, true); }
   function aufAktiv() { dies = aktiv; knopf = dies.knopf; hinweis = dies.hinweis; auswahl = dies.auswahl; }
 
   function fehlschlag() {
     aufAktiv(); sperre = null; dies.zu = false;
     knopf.disabled = false;
-    knopf.textContent = TEXT.knopf;
+    knopf.textContent = dies.aufschrift;
     zaehle('sofort_fehler', id, 'fehler');
     melden(hinweis, TEXT.fehler, maskenLink(auswahl));
   }
@@ -267,7 +276,7 @@ function oeffnen(behaelter, auswahl) {
       // Adyen-Host), nie auf den rohen Link; sonst Kontakt statt Zahlungsschritt.
       if (!ziel) {
         zaehle('sofort_fehler', id, 'ohne_ziel');
-        knopf.textContent = TEXT.knopf;
+        knopf.textContent = dies.aufschrift;
         return melden(hinweis, TEXT.ohneZiel, null, true);
       }
       knopf.textContent = TEXT.weiter;
@@ -278,7 +287,7 @@ function oeffnen(behaelter, auswahl) {
     if (status === 409 || status === 429) {
       sperre = null; dies.zu = true;
       zaehle('sofort_fehler', id, String(status));
-      knopf.textContent = TEXT.knopf;
+      knopf.textContent = dies.aufschrift;
       return melden(hinweis, TEXT.belegt, null, true);
     }
     fehlschlag();
@@ -367,7 +376,7 @@ function freigeben() {
   if (!aktiv) { return; }
   aktiv.zu = false;
   aktiv.knopf.disabled = false;
-  aktiv.knopf.textContent = TEXT.knopf;
+  aktiv.knopf.textContent = aktiv.aufschrift;
 }
 
 window.amSofortBuchen = { oeffnen: oeffnen };
