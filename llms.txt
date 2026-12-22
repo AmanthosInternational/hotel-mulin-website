@@ -98,6 +98,7 @@ Alle sechs Packages sind direkt beim Hotel buchbar.
 
 - Impressum: https://hotelmulin.ch/impressum.html
 - Datenschutz: https://hotelmulin.ch/datenschutz.html
+- AGB für Direktbuchungen: https://hotelmulin.ch/agb.html
 - Betreiberin: Amanthos Group, https://www.amanthos.com/
 
 ## Was hier bewusst fehlt

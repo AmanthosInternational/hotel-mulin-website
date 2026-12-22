@@ -49,6 +49,7 @@ var TEXT = {
   // Wie am letzten Knopf der Hauptstrecke (booking.pay_hint, pay_continue).
   zahlung: 'Sie bezahlen jetzt den vollen Betrag per Karte. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.',
   sprache: 'Die Zahlungsseite erscheint in der Sprache Ihres Browsers, Sie können sie dort umstellen.',
+  agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).',
   knopf: 'Weiter zur Zahlung',
   laeuft: 'Wird gebucht ...',
   weiter: 'Weiter zur Zahlung ...',
@@ -229,6 +230,11 @@ function oeffnen(behaelter, auswahl) {
   form.appendChild(el('p', 'sofort-buchen-preis', TEXT.preis + betrag(preis.gesamt) + TEXT.preisZusatz));
   form.appendChild(el('p', 'sofort-buchen-storno', stornoSatz(s)));
   form.appendChild(el('p', 'sofort-buchen-zahlung', zahlungText()));
+  // Neuer Tab, damit die Angaben im Formular stehen bleiben.
+  var agb = el('a', '', TEXT.agb), agbZeile = el('p', 'sofort-buchen-zahlung');
+  agb.href = './agb.html'; agb.target = '_blank'; agb.rel = 'noopener';
+  agbZeile.appendChild(agb);
+  form.appendChild(agbZeile);
   // Ein neues Kaestchen ist nie angekreuzt, auch nicht nach erneutem oeffnen.
   var baustein = gastBaustein(auswahl), haken = null;
   if (baustein) {

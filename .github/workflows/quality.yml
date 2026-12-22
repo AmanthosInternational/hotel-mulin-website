@@ -124,7 +124,7 @@ jobs:
       - name: axe-Scan
         env:
           NODE_PATH: ${{ runner.temp }}/a11y/node_modules
-        run: node .github/scripts/axe.cjs "https://hotelmulin.ch/" "https://hotelmulin.ch/datenschutz.html" "https://hotelmulin.ch/impressum.html"
+        run: node .github/scripts/axe.cjs "https://hotelmulin.ch/" "https://hotelmulin.ch/datenschutz.html" "https://hotelmulin.ch/impressum.html" "https://hotelmulin.ch/agb.html"
 
   gsc:
     name: Search-Console-Verifikation

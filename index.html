@@ -496,6 +496,8 @@
 
         <!-- Zeile vor dem letzten Knopf: volle Zahlung jetzt, Frist, Stornofrist (js/booking.js) -->
         <p id="payHint" hidden style="margin:1rem 0 .75rem;font-size:.9rem;line-height:1.5;color:var(--color-text);"></p>
+        <!-- Eigene AGB, neuer Tab, damit die Buchung offen bleibt -->
+        <p id="payTerms" style="margin:0 0 .75rem;font-size:.9rem;line-height:1.5;"><a href="./agb.html" target="_blank" rel="noopener" data-i18n="booking.terms_note" style="text-decoration:underline;color:var(--color-text);">Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).</a></p>
 
         <div class="form-actions" style="flex-wrap:wrap;">
           <button class="btn btn-accent btn-lg" id="confirmBookingBtn" style="flex:1 1 16rem;white-space:normal;text-align:center;line-height:1.3;">
@@ -1067,6 +1069,7 @@
         <div class="footer-legal">
           <a href="./datenschutz.html" data-i18n="footer.privacy">Datenschutz</a>
           <a href="./impressum.html" data-i18n="footer.imprint">Impressum</a>
+          <a href="./agb.html" data-i18n="footer.terms">AGB</a>
         </div>
       </div>
     </div>

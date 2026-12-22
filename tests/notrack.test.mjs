@@ -22,7 +22,7 @@ import vm from 'node:vm';
 const WURZEL = join(dirname(fileURLToPath(import.meta.url)), '..');
 const lies = (pfad) => readFileSync(join(WURZEL, pfad), 'utf8');
 const GA4 = 'G-M82K4CLF9E';
-const SEITEN = ['index.html', '404.html', 'datenschutz.html', 'impressum.html', 'sofortbuchung.html'];
+const SEITEN = ['index.html', '404.html', 'datenschutz.html', 'impressum.html', 'agb.html', 'sofortbuchung.html'];
 
 const PLAUSIBLE_STUB = `(function () {
   function senden(name) {

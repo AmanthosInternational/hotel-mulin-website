@@ -248,6 +248,7 @@
     "pay_hint": "Sie bezahlen jetzt den vollen Betrag per Karte. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.",
     "pay_hint_free_until": "Kostenlose Stornierung bis {datum}.",
     "pay_hint_language": "Die Zahlungsseite erscheint in der Sprache Ihres Browsers, Sie können sie dort umstellen.",
+    "terms_note": "Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).",
     "cancel": "Abbrechen",
     "night": "Nacht",
     "nights": "Nächte",
@@ -380,7 +381,8 @@
     "contact_title": "Kontakt",
     "rights": "Alle Rechte vorbehalten.",
     "privacy": "Datenschutz",
-    "imprint": "Impressum"
+    "imprint": "Impressum",
+    "terms": "AGB"
   },
   "cookies": {
     "text": "Wir verwenden essentielle Cookies für die Funktionalität. Keine Tracking-Cookies.",

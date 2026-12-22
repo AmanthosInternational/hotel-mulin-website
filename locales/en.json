@@ -248,6 +248,7 @@
     "pay_hint": "You pay the full amount by card now. Without payment the reservation expires after {frist} minutes.",
     "pay_hint_free_until": "Free cancellation until {datum}.",
     "pay_hint_language": "The payment page opens in your browser's language, you can change it there.",
+    "terms_note": "Our terms and conditions apply.",
     "cancel": "Cancel",
     "night": "night",
     "nights": "nights",
@@ -380,7 +381,8 @@
     "contact_title": "Contact",
     "rights": "All rights reserved.",
     "privacy": "Privacy Policy",
-    "imprint": "Imprint"
+    "imprint": "Imprint",
+    "terms": "Terms"
   },
   "cookies": {
     "text": "We use essential cookies for functionality. No tracking cookies.",
