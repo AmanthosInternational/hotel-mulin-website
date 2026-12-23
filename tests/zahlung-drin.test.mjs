@@ -12,16 +12,22 @@ const LAGEN = {
   zahlen: {}, pruefung: { zahlen: pruefung }, gebucht: {}, abgelehnt: { zahlen: ergebnis('abgelehnt') },
   nicht_verfuegbar: { zahlen: ergebnis('nicht_verfuegbar') }, klaerung: { zahlen: ergebnis('klaerung') },
   geaendert: { start: { status: 409, daten: { grund: 'betrag' } } }, fehler: { zahlen: { status: 400, daten: {} } },
+  bank: { zahlen: 'bricht', stand: ergebnis('pruefung', { bank: true }) },
+  abgebrochen: { zahlen: 'bricht', stand: (b) => (b.abbrechen ? ergebnis('abgelehnt') : ergebnis('pruefung', { bank: true })) },
 };
 async function inAnsicht(name, sprache = 'de') {
   const s = drin({ routen: LAGEN[name] });
   await s.starten({ sprache });
   if (!['zahlen', 'geaendert'].includes(name)) await s.zahlen();
+  if (['bank', 'abgebrochen'].includes(name)) await s.vor(2500);
+  if (name === 'abgebrochen') { s.knopfDrin('abbrechen').click(); await ruhe(); }
   return s;
 }
 
-test('Modul: ES5, eine IIFE, hoechstens 450 Zeilen, kein innerHTML, nur der eine Speicherschluessel', () => {
-  assert.ok(code.trimEnd().split('\n').length <= 450);
+// 500 statt 450 Zeilen seit der Nachbesserung vom 24.12.2026: der Abbruch einer Zahlung bei der Bank
+// (zwei Ansichten, eine Anfrage) gehoert in dasselbe Modul, weil er dessen Vorgang und Sitzung aendert.
+test('Modul: ES5, eine IIFE, hoechstens 500 Zeilen, kein innerHTML, nur der eine Speicherschluessel', () => {
+  assert.ok(code.trimEnd().split('\n').length <= 500);
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\b|console\.|=>|`\$|\b(let|const|await) |\bclass \w|\basync function/.exec(code), null);
   assert.equal(/sessionStorage|document\.cookie|\u2014|\u00df/.exec(code), null);
   assert.deepEqual([...new Set(code.match(/am[A-Z]\w+\.v\d/g))], ['amZahlungDrin.v1']);
@@ -73,6 +79,7 @@ test('die festgelegten Saetze stehen woertlich', () => {
   assert.ok(de.geaendert[1].startsWith('Preis oder Verfügbarkeit hat sich geändert, bitte neu suchen'));
   assert.equal(de.nicht_verfuegbar[1], 'Sie wurden nicht belastet, der reservierte Betrag wird freigegeben.');
   assert.equal(de.klaerung[1], 'Zahlung eingegangen, die Bestätigung folgt per E-Mail, bitte nicht erneut buchen.');
+  assert.equal(de.pruefung[1], 'Das dauert bis zu einer Minute. Bitte lassen Sie die Seite offen und buchen Sie nicht erneut.');
 });
 
 test('gebucht zeigt die Buchungsnummer, sonst zeigt sie keine Ansicht', async () => {
@@ -172,6 +179,7 @@ test('Drop-in: Version, Host je Umgebung, Pruefsummen und crossorigin, erst beim
   }
 });
 
+// Der Name der Karte kommt seit dem 24.12.2026 von der Seite, nicht mehr aus start.
 test('Drop-in: Betrag, Sprache, Land und Zahlarten kommen aus start; zweites Mal ohne neues Laden', async () => {
   const s = drin({ routen: { zahlen: (b, nr) => (nr === 1 ? ergebnis('abgelehnt') : gebucht) } });
   const gesehen = [];
@@ -184,9 +192,37 @@ test('Drop-in: Betrag, Sprache, Land und Zahlarten kommen aus start; zweites Mal
   assert.equal(s.kopf.length, 2);
   const { onSubmit, ...o } = gesehen[0];
   assert.equal(typeof onSubmit, 'function');
-  assert.deepEqual(JSON.parse(JSON.stringify(o)), { clientKey: START_GUT.clientKey, environment: 'test', locale: 'en-US', countryCode: 'CH', amount: { value: BETRAG, currency: 'CHF' }, paymentMethodsResponse: START_GUT.methoden, analytics: { enabled: false } });
+  assert.deepEqual(JSON.parse(JSON.stringify(o)), { clientKey: START_GUT.clientKey, environment: 'test', locale: 'en-US', countryCode: 'CH', amount: { value: BETRAG, currency: 'CHF' }, paymentMethodsResponse: { paymentMethods: [{ type: 'scheme', name: 'Card' }] }, analytics: { enabled: false } });
   await s.zahlen();
   assert.equal(s.sicht, 'gebucht');
+});
+
+// Das Konto nennt die Zahlart scheme "Cards", gleich in welcher Sprache der Gast bucht.
+test('Name der Karte folgt der Sprache der Seite, andere Zahlarten behalten ihren', async () => {
+  for (const [sprache, karte] of [['de', 'Karte'], ['en', 'Card']]) {
+    const methoden = { paymentMethods: [{ type: 'scheme', name: 'Cards' }, { type: 'applepay', name: 'Apple Pay' }] };
+    const s = drin({ routen: { start: ok({ ...START_GUT, methoden }), zahlen: ergebnis('abgelehnt') } });
+    const echt = [];
+    await s.starten({ sprache });
+    const { AdyenCheckout } = s.fenster.AdyenWeb;
+    s.fenster.AdyenWeb.AdyenCheckout = (o) => { echt.push(o.paymentMethodsResponse.paymentMethods.map((m) => m.name).join()); return AdyenCheckout(o); };
+    await s.zahlen();
+    s.knopfDrin('nochmals').click();
+    await ruhe(); await ruhe();
+    assert.deepEqual(echt, [karte + ',Apple Pay']);
+  }
+});
+
+test('Knopf "Andere Zahlart, zum Beispiel Twint" nur, wenn Twint nicht schon zur Wahl steht', async () => {
+  for (const [arten, da] of [[['scheme'], true], [['scheme', 'applepay'], true], [['scheme', 'twint'], false], [['twint', 'scheme'], false], [['twint'], false]]) {
+    const paymentMethods = arten.map((type) => ({ type, name: type }));
+    const s = drin({ routen: { start: 'offen' } });
+    await s.starten();
+    assert.equal(s.knopfDrin('andere'), undefined, 'vor der Antwort ist die Wahl unbekannt, der Knopf blitzt nicht auf');
+    const t = drin({ routen: { start: ok({ ...START_GUT, methoden: { paymentMethods } }) } });
+    await t.starten();
+    assert.deepEqual([t.sicht, !!t.knopfDrin('andere')], ['zahlen', da], arten.join());
+  }
 });
 
 test('hoechstens drei Zahlversuche, danach neu suchen statt andere Karte', async () => {

@@ -421,6 +421,12 @@ window.amSofortBuchen = { oeffnen: oeffnen };
 function drinMessen(name, daten, angebot) {
   if (/^zahlung_drin_/.test(name)) { zaehle(name, angebot, daten.step); } else { metaEreignis(name, daten); }
 }
+// Zurueck von der Bank oder beim naechsten Besuch gibt es kein Formular, das die Buchung zaehlt. Das
+// Modul meldet an Formular oder Seite, nie an beide; Angebot und Rate kennt die Seite hier nicht mehr.
+function drinSeite(name, daten) {
+  drinMessen(name, daten);
+  if (name === 'booking_confirmed') { zaehle('sofort_gebucht'); }
+}
 
 // Nie zwei Dialoge, wie booking.js: ist aus beiden Wegen etwas offen, wartet der Stand des
 // Zahlungslinks verborgen, bis der Dialog der neuen Zahlung zu ist.
@@ -434,7 +440,7 @@ function einDialog() {
 try {
   if (window.amZahlungDrin) {
     new MutationObserver(einDialog).observe(document.body, { childList: true });
-    window.amZahlungDrin.einrichten({ api: API_BASE, ereignis: drinMessen, kontakt: KONTAKT });
+    window.amZahlungDrin.einrichten({ api: API_BASE, ereignis: drinSeite, kontakt: KONTAKT });
   }
 } catch (e) { /* der Zahlungslink laeuft auch ohne die Zahlung in der Seite */ }
 

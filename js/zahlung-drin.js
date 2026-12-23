@@ -12,7 +12,8 @@
  * rueckfall(grund) kommt hoechstens einmal und nur, solange kein Zahlversuch gesendet ist; danach
  * nie, auch nicht nach Netzfehler oder Neuladen, sonst droht eine doppelte Zahlung. Darum traegt
  * der Speicher den Vorgang, sobald ein Versuch hinausgeht (vorher leer), und nie eine Angabe zur
- * Person. Ungewiss heisst Pruefung, nie abgelehnt. Stil: ES5, wie booking.js.
+ * Person. Ungewiss heisst Pruefung, nie abgelehnt. Liegt der Vorgang bei der Bank, darf der Gast ihn
+ * aufgeben; auch danach bleibt der Rueckfall gesperrt. Stil: ES5, wie booking.js.
  */
 (function () {
 'use strict';
@@ -25,7 +26,7 @@ var SDK = 'https://checkoutshopper-{umgebung}.cdn.adyen.com/checkoutshopper/sdk/
 var SRI_JS = 'sha384-EFT0bF9tyBZv3DKWj/UtxTZxwtbVjcE2dd8DvLYf6Tl2nLKr0nvDClmTtE6YRlYh';
 var SRI_CSS = 'sha384-bsZ6v+NHQAtbhmqDutuebMCLR9M0YOEcokgpr1aI2OSvX6guNuBSrqOhdDgesFXX';
 var START_MS = 8000;           // so lange warten wir auf start, danach auf das Drop-in
-var ANTWORT_MS = 60000;        // der Server bucht im selben Aufruf und hat dafuer 25 Sekunden
+var ANTWORT_MS = 60000;        // der Server antwortet nach hoechstens 10 Sekunden und bucht im Hintergrund weiter (bis 75)
 var ZUR_BANK_MS = 20000;       // steht die Seite nach der Weiterleitung noch, fragen wir nach
 var ABSTAENDE_S = [2, 3, 5, 8, 13, 20, 30, 40, 50, 60, 60, 60];  // zusammen knapp sechs Minuten
 var BANK_S = [2, 5, 10];        // so oft und so spaet nochmals, wenn das Ergebnis der Bank verloren ging
@@ -39,27 +40,31 @@ var DATEN = ['paymentMethod', 'browserInfo', 'riskData', 'origin'];
 var TEXTE = {
   de: {
     zahlen: ['Sicher bezahlen', 'Gesamtbetrag {betrag}. Ihre Buchung entsteht erst mit der erfolgreichen Zahlung.', 'Die Zahlung wird vorbereitet.'],
-    pruefung: ['Wir prüfen Ihre Zahlung', 'Das dauert meist nur einen Moment. Bitte buchen Sie nicht erneut.', 'Die Prüfung dauert länger als üblich. Sobald die Zahlung bestätigt ist, erhalten Sie die Bestätigung per E-Mail. Bitte buchen Sie nicht erneut.'],
+    pruefung: ['Wir prüfen Ihre Zahlung', 'Das dauert bis zu einer Minute. Bitte lassen Sie die Seite offen und buchen Sie nicht erneut.', 'Die Prüfung dauert länger als üblich. Sobald die Zahlung bestätigt ist, erhalten Sie die Bestätigung per E-Mail. Bitte buchen Sie nicht erneut.'],
+    bank: ['Ihre Zahlung ist noch nicht bestätigt', 'Haben Sie die Zahlung bei Ihrer Bank abgebrochen, können Sie neu beginnen. Ist die Zahlung doch schon freigegeben, erkennen wir das und schliessen Ihre Buchung ab.'],
+    abgebrochen: ['Die Zahlung ist abgebrochen', 'Sie wurden nicht belastet. Falls Ihre Bank den Betrag reserviert hat, wird er wieder freigegeben. Sie können jetzt neu buchen.'],
     gebucht: ['Zahlung erfolgreich, Ihr Zimmer ist gebucht', 'Vielen Dank. Die Bestätigung erhalten Sie per E-Mail.'],
     abgelehnt: ['Die Zahlung wurde abgelehnt', 'Sie wurden nicht belastet. Bitte versuchen Sie es mit einer anderen Karte, oder schreiben Sie uns für eine andere Zahlart.', 'Sie wurden nicht belastet, und es ist keine Buchung entstanden. Bitte suchen Sie neu, oder schreiben Sie uns für eine andere Zahlart.'],
     nicht_verfuegbar: ['Das Zimmer ist nicht mehr verfügbar', 'Sie wurden nicht belastet, der reservierte Betrag wird freigegeben.'],
     klaerung: ['Wir schliessen Ihre Buchung ab', 'Zahlung eingegangen, die Bestätigung folgt per E-Mail, bitte nicht erneut buchen.'],
     geaendert: ['Das Angebot ist nicht mehr aktuell', 'Preis oder Verfügbarkeit hat sich geändert, bitte neu suchen. Sie wurden nicht belastet.'],
     fehler: ['Die Zahlung konnte nicht starten', 'Sie wurden nicht belastet, bitte neu suchen.'],
-    knopf: { andere: 'Andere Zahlart, zum Beispiel Twint', nochmals: 'Andere Karte verwenden', pruefen: 'Status prüfen', neu: 'Neu suchen', zu: 'Schliessen' },
-    nummer: 'Buchungsnummer', agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).', fragen: 'Fragen? Wir helfen gerne:', impressum: 'Kontakt', locale: 'de-DE'
+    knopf: { andere: 'Andere Zahlart, zum Beispiel Twint', nochmals: 'Andere Karte verwenden', pruefen: 'Status prüfen', abbrechen: 'Abbrechen und neu beginnen', neu: 'Neu suchen', zu: 'Schliessen' },
+    karte: 'Karte', nummer: 'Buchungsnummer', agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).', fragen: 'Fragen? Wir helfen gerne:', impressum: 'Kontakt', locale: 'de-DE'
   },
   en: {
     zahlen: ['Secure payment', 'Total {betrag}. Your booking is only made once the payment has gone through.', 'We are preparing the payment.'],
-    pruefung: ['Checking your payment', 'This usually takes only a moment. Please do not book again.', 'The check is taking longer than usual. As soon as the payment is confirmed, you will receive the confirmation by email. Please do not book again.'],
+    pruefung: ['Checking your payment', 'This can take up to a minute. Please keep this page open and do not book again.', 'The check is taking longer than usual. As soon as the payment is confirmed, you will receive the confirmation by email. Please do not book again.'],
+    bank: ['Your payment is not confirmed yet', 'If you cancelled the payment at your bank, you can start again. If the payment has been approved after all, we will notice and complete your booking.'],
+    abgebrochen: ['The payment has been cancelled', 'You have not been charged. If your bank has reserved the amount, it will be released. You can book again now.'],
     gebucht: ['Payment successful, your room is booked', 'Thank you. You will receive the confirmation by email.'],
     abgelehnt: ['The payment was declined', 'You have not been charged. Please try another card, or write to us for another way to pay.', 'You have not been charged and no booking was made. Please search again, or write to us for another way to pay.'],
     nicht_verfuegbar: ['The room is no longer available', 'You have not been charged, the reserved amount will be released.'],
     klaerung: ['We are completing your booking', 'Payment received, the confirmation will follow by email, please do not book again.'],
     geaendert: ['This offer is no longer up to date', 'The price or availability has changed, please search again. You have not been charged.'],
     fehler: ['The payment could not start', 'You have not been charged, please search again.'],
-    knopf: { andere: 'Another way to pay, for example Twint', nochmals: 'Use another card', pruefen: 'Check status', neu: 'Search again', zu: 'Close' },
-    nummer: 'Booking number', agb: 'Our terms and conditions apply.', fragen: 'Questions? We are happy to help:', impressum: 'Contact', locale: 'en-US'
+    knopf: { andere: 'Another way to pay, for example Twint', nochmals: 'Use another card', pruefen: 'Check status', abbrechen: 'Cancel and start again', neu: 'Search again', zu: 'Close' },
+    karte: 'Card', nummer: 'Booking number', agb: 'Our terms and conditions apply.', fragen: 'Questions? We are happy to help:', impressum: 'Contact', locale: 'en-US'
   }
 };
 
@@ -68,6 +73,8 @@ var TEXTE = {
 var ANSICHTEN = {
   zahlen: { knoepfe: ['andere'], vergessen: true, farbe: '#2C2C2C' },
   pruefung: { knoepfe: [], farbe: '#B45309' },
+  bank: { knoepfe: ['abbrechen', 'pruefen'], farbe: '#B45309' },
+  abgebrochen: { knoepfe: ['zu'], farbe: '#2C2C2C' },
   gebucht: { knoepfe: ['zu'], farbe: '#047857' },
   abgelehnt: { knoepfe: ['nochmals'], kontakt: true, vergessen: true, farbe: '#B91C1C' },
   nicht_verfuegbar: { knoepfe: ['neu'], kontakt: true, vergessen: true, farbe: '#B91C1C' },
@@ -170,18 +177,21 @@ function abraeumen() {
   if (grund && grund.parentNode) grund.parentNode.removeChild(grund);
 }
 
+function sicht() { return grund && grund.getAttribute('data-ansicht'); }
 function schliessen() {
-  var ansicht = grund && grund.getAttribute('data-ansicht');
+  var ansicht = sicht();
   abraeumen();
   if (ansicht && ANSICHTEN[ansicht].vergessen) vergessen();
   grund = auftrag = frage = null;
   try { if (vorherFokus && vorherFokus.focus) vorherFokus.focus(); } catch (e) { /* Element weg */ }
 }
-// Der Vorgang ist sicher nicht belastet und der Gast ist fertig damit; die Sitzung bleibt.
+// Der Vorgang ist sicher nicht belastet und der Gast ist fertig damit; die Sitzung bleibt. Nach einem
+// Abbruch bleibt auch der Betrag: daran erkennt beginnen(), dass der Rueckfall gesperrt ist.
 function vergessen() {
   var z = lesen();
   if (!z || !frage || z.vorgang !== frage.vorgang) return;
   z.vorgang = '';
+  if (!frage.aufgegeben && !(auftrag && auftrag.gesperrt)) z.betrag = 0;
   schreiben(z);
 }
 
@@ -192,9 +202,14 @@ function knopf(name) {
     if (name === 'andere') rueckfallen('wahl');
     else if (name === 'nochmals') formular();
     else if (name === 'pruefen') pruefen(frage.vorgang);
+    else if (name === 'abbrechen') aufgeben();
     else { schliessen(); if (name === 'neu') window.location.reload(); }
   });
   return k;
+}
+
+function sperren(welche, zu) {
+  Array.prototype.forEach.call(grund.querySelectorAll('button'), function (k) { if (welche.test(k.getAttribute('data-knopf'))) k.disabled = zu; });
 }
 
 // `mehr`: zweit (zweiter Text), knoepfe, nummer der Buchung, kontakt.
@@ -236,30 +251,33 @@ function zeigen(ansicht, mehr) {
 
 function rueckfallen(warum) {
   var a = auftrag;
-  if (a.gesendet) { zeigen('fehler'); return; }
+  if (a.gesendet || a.gesperrt) { zeigen('fehler'); return; }
   melden('zahlung_drin_rueckfall', { step: warum });
   schliessen();
   if (a.rueckfall) a.rueckfall(warum);
 }
 
 function starten(o) {
-  var alt;
   if (grund) return;
   auftrag = { behaelter: o.behaelter, body: o.body, anzeige: o.anzeige, sprache: o.sprache, seite: o.seite,
-    rueckfall: o.rueckfall, ereignis: o.ereignis, gesendet: false, laeuft: false, versuche: 0 };
+    rueckfall: o.rueckfall, ereignis: o.ereignis, gesendet: false, gesperrt: false, laeuft: false, versuche: 0 };
   if (!haken) { rueckfallen('aufruf'); return; }
-  alt = lesen();
-  // Ein frueherer Zahlversuch ist noch offen: erst sein Ausgang, dann ein neuer Vorgang.
-  if (alt && alt.vorgang && !alt.gemeldet) pruefen(alt.vorgang);
+  naechster();
+}
+// Ein anderer Zahlversuch ist noch offen, auch aus einem zweiten Tab: erst sein Ausgang, dann ein neuer Vorgang.
+function naechster() {
+  var alt = lesen();
+  if (alt && alt.vorgang && !alt.gemeldet && !(frage && frage.vorgang === alt.vorgang)) pruefen(alt.vorgang);
   else beginnen();
 }
 
 function beginnen() {
   var a = auftrag, alt = lesen(), body = {}, meiner;
-  zeigen('zahlen', { zweit: true });
+  zeigen('zahlen', { zweit: true, knoepfe: [] });  // welche Zahlarten es gibt, sagt erst start
   meiner = lauf;
+  a.gesperrt = !!alt && !alt.gemeldet && alt.betrag > 0;
   try { a.sitzung = alt && !alt.gemeldet ? alt.sitzung : uuid(); } catch (e) { rueckfallen('browser'); return; }
-  if (!merken('', 0, 'CHF')) { rueckfallen('speicher'); return; }
+  if (!merken('', a.gesperrt ? alt.betrag : 0, 'CHF')) { rueckfallen('speicher'); return; }
   Object.keys(a.body).forEach(function (k) { body[k] = a.body[k]; });
   body.upsells = (body.upsells || []).map(function (u) { return u && u.id ? u.id : u; });
   body.sitzung = a.sitzung; body.seite = a.seite; body.anzeige = a.anzeige;
@@ -299,8 +317,10 @@ function sdkLaden(umgebung) {
 
 // Drop-in einsetzen, beim ersten Mal und nach einer Ablehnung im selben Vorgang.
 function formular() {
-  var a = auftrag, d = a.start, art = (d.methoden.paymentMethods || [])[0], meiner, dialog;
-  zeigen('zahlen', { zweit: true, knoepfe: a.gesendet ? [] : null });
+  var a = auftrag, d = a.start, arten = d.methoden.paymentMethods || [], art = arten[0], meiner, dialog;
+  var twint = arten.some(function (m) { return m.type === 'twint'; });
+  arten.forEach(function (m) { if (m.type === 'scheme') m.name = texte().karte; });  // das Konto nennt sie immer "Cards"
+  zeigen('zahlen', { zweit: true, knoepfe: a.gesendet || a.gesperrt || twint ? [] : null });
   meiner = lauf;
   dialog = grund.children[1];
   function bereit() {
@@ -337,7 +357,7 @@ function bezahlen(zustand, actions) {
   a.laeuft = a.gesendet = true;
   a.versuche += 1;
   frage = { vorgang: d.vorgang, nr: 0, zweifel: 0 };
-  Array.prototype.forEach.call(grund.querySelectorAll('button'), function (k) { if (k.getAttribute('data-knopf')) k.disabled = true; });
+  sperren(/^(andere|zu)$/, true);
   DATEN.forEach(function (k) { if (zustand.data[k] !== undefined) daten[k] = zustand.data[k]; });
   melden('zahlung_drin_gesendet');
   senden('zahlen', { vorgang: d.vorgang, sitzung: a.sitzung, daten: daten }, ANTWORT_MS).then(function (x) {
@@ -360,8 +380,9 @@ function ausgang(d) {
   else if (e !== 'abgelehnt' && e !== 'nicht_verfuegbar') return false;
   else if (a && !a.gesendet) {
     vergessen();  // geklaert ist ein frueherer Versuch oder der eines anderen Tabs, jetzt kommt der eigene
-    if (a.start) formular(); else beginnen();
+    if (a.start) formular(); else naechster();
   } else if (e === 'nicht_verfuegbar') zeigen(e);
+  else if (frage.aufgegeben) { vergessen(); frage = null; zeigen('abgebrochen'); }
   else { melden('zahlung_drin_abgelehnt'); zeigen(e, zuEnde ? { zweit: true, knoepfe: ['neu'] } : null); }
   return true;
 }
@@ -382,12 +403,12 @@ function gebucht(nummer) {
 
 // Fragt den Ausgang mit wachsendem Abstand, zuerst sofort oder nach dem ersten Abstand.
 function pruefen(vorgang, spaet) {
-  frage = { vorgang: vorgang, nr: 0, zweifel: 0 };
+  frage = { vorgang: vorgang, nr: 0, zweifel: 0, aufgegeben: !!frage && frage.vorgang === vorgang && frage.aufgegeben };
   zeigen('pruefung');
   if (spaet) spaeter(0); else fragen();
 }
 function spaeter(mindestens) {
-  if (frage.nr >= ABSTAENDE_S.length && !mindestens) { zeigen('pruefung', { zweit: true, knoepfe: ['pruefen'], kontakt: true }); return; }
+  if (frage.nr >= ABSTAENDE_S.length && !mindestens) { if (sicht() !== 'bank') zeigen('pruefung', { zweit: true, knoepfe: ['pruefen'], kontakt: true }); return; }
   wecker(fragen, Math.max(mindestens, (ABSTAENDE_S[frage.nr] || 0) * 1000));
   frage.nr += 1;
 }
@@ -409,8 +430,37 @@ function fragen() {
       if (!f.zweifel) f.zweifel = jetzt();
       if (jetzt() - f.zweifel < ZWEIFEL_MS) { spaeter(ZWEIFEL_MS); return; }
     } else f.zweifel = 0;
-    if (!ausgang(x.daten)) spaeter(0);
+    if (ausgang(x.daten)) return;
+    if (!bank) beiDerBank(x.daten);
+    spaeter(0);
   }, function () { if (meiner === lauf) ungewiss(true); });
+}
+
+// Der Vorgang liegt bei der Bank und beim Server laeuft nichts: der Gast darf ihn aufgeben, sofern
+// dieser Browser seine Sitzung hat. Steht die Ansicht schon, bleibt sie samt Fokus stehen.
+function beiDerBank(d) {
+  var z = lesen(), soll = d.ergebnis === 'pruefung' && d.bank === true && z && z.vorgang === frage.vorgang ? 'bank' : 'pruefung';
+  if (sicht() !== soll) zeigen(soll);
+}
+// Nur abgelehnt auf den Abbruch selbst gibt den Weg frei, ohne Zweifelsfrist: der Server hat die
+// Zahlungen gelesen. Alles andere ist ungewiss, dann laufen die Abfragen von vorn.
+function aufgeben() {
+  var f = frage, z = lesen(), dialog = grund.children[1], meiner;
+  function weiter() {
+    f.nr = f.zweifel = 0;
+    sperren(/^(abbrechen|pruefen)$/, false);
+    if (document.activeElement === dialog) dialog.children[2].focus();
+    spaeter(0);
+  }
+  if (!z) { pruefen(f.vorgang); return; }
+  wecker(null); meiner = lauf += 1;  // eine Abfrage, die noch unterwegs ist, zaehlt nicht mehr
+  f.aufgegeben = true;
+  sperren(/^(abbrechen|pruefen)$/, true); dialog.focus();
+  senden('stand', { vorgang: f.vorgang, sitzung: z.sitzung, abbrechen: true }, ANTWORT_MS).then(function (x) {
+    if (meiner !== lauf) return;
+    if (x.status === 200) { if (ausgang(x.daten)) return; beiDerBank(x.daten); }
+    weiter();
+  }, function () { if (meiner === lauf) weiter(); });
 }
 
 // ---- Rueckkehr und naechster Besuch ----
