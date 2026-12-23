@@ -77,8 +77,8 @@ test('Knopf: "Weiter zur Zahlung" mit Gesamtbetrag, Deutsch und Englisch', () =>
 test('Hinweis bei erstattbarer Rate: volle Zahlung per Karte, 90 Minuten, Stornofrist aus dem Angebot', () => {
   const { hint } = seite();
   assert.equal(hint.hidden, false);
-  assert.equal(hint.textContent, 'Sie bezahlen jetzt den vollen Betrag per Karte. Ohne Zahlung verfällt die Reservierung nach 90 Minuten. Kostenlose Stornierung bis 20.01.2027. ' + SPRACHE.de);
-  assert.equal(seite({ sprache: 'en' }).hint.textContent, 'You pay the full amount by card now. Without payment the reservation expires after 90 minutes. Free cancellation until 20.01.2027. ' + SPRACHE.en);
+  assert.equal(hint.textContent, 'Sie bezahlen jetzt den vollen Betrag per Karte oder Twint. Ohne Zahlung verfällt die Reservierung nach 90 Minuten. Kostenlose Stornierung bis 20.01.2027. ' + SPRACHE.de);
+  assert.equal(seite({ sprache: 'en' }).hint.textContent, 'You pay the full amount by card or Twint now. Without payment the reservation expires after 90 minutes. Free cancellation until 20.01.2027. ' + SPRACHE.en);
 });
 
 test('Hinweis bei nicht erstattbarer Rate oder ohne Frist im Angebot: keine Stornofrist', () => {
@@ -143,11 +143,12 @@ test('waehrend die Buchung laeuft, bleibt der Fortschrittstext auf dem Knopf', (
   assert.equal(seite({ disabled: true }).btn.innerHTML, 'alt');
 });
 
-test('keine Aussage, die der Code nicht kennt: keine weiteren Zahlarten in den Texten', () => {
+test('Zahlarten im Text: Karte und Twint (seit 23.12.2026 auf der Zahlungsseite), sonst keine', () => {
   for (const lang of ['de', 'en']) {
     const b = LOCALES[lang].booking;
     for (const key of ['pay_continue', 'pay_hint', 'pay_hint_free_until', 'pay_hint_language']) assert.ok(b[key], lang + ' ' + key);
-    assert.ok(!/twint|paypal|apple|google pay|rechnung|invoice/i.test(b.pay_hint), lang);
+    assert.match(b.pay_hint, lang === 'de' ? /per Karte oder Twint/ : /by card or Twint/);
+    assert.ok(!/paypal|apple|google pay|rechnung|invoice/i.test(b.pay_hint), lang);
     assert.ok(b.pay_hint.includes('{frist}') && b.pay_hint_free_until.includes('{datum}'), lang);
   }
 });
@@ -163,5 +164,6 @@ test('Verdrahtung: Zeile vor dem Knopf, Knopf auf pay_continue, alle Ruecksetzun
   assert.match(SRC, /box\.style\.display = 'block';\n  updatePayHint\(\);/);
   // Das ausgelieferte Buendel traegt dieselbe Logik.
   const min = lies('js/booking.min.js');
+  assert.ok(min.includes('per Karte oder Twint'));
   assert.ok(min.includes('booking.pay_hint_free_until') && min.includes('booking.pay_continue'));
 });

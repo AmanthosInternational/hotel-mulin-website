@@ -47,7 +47,7 @@ var TEXT = {
   preis: 'Gesamtpreis ',
   preisZusatz: ', inklusive MWST und Kurtaxe',
   // Wie am letzten Knopf der Hauptstrecke (booking.pay_hint, pay_continue).
-  zahlung: 'Sie bezahlen jetzt den vollen Betrag per Karte. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.',
+  zahlung: 'Sie bezahlen jetzt den vollen Betrag per Karte oder Twint. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.',
   sprache: 'Die Zahlungsseite erscheint in der Sprache Ihres Browsers, Sie können sie dort umstellen.',
   agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).',
   knopf: 'Weiter zur Zahlung',
