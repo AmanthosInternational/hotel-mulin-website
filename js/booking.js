@@ -32,6 +32,7 @@ var deepLink = null;
 // die Suche schon waehrend des Ladens startet.
 var offersLauf = { query: '', nr: 0, ctrl: null };
 var buchungGesendet = false;
+var angebotsAntwort = null;   // letzte Antwort von /api/offers, sie sagt, ob in der Seite bezahlt wird
 var perTastatur = false;
 var deepLinkPreselected = false;
 var deepLinkOfferIndex = -1;
@@ -440,6 +441,7 @@ function gastcodeEinloesen(code, msg) {
     if (!text) throw new Error('Antwort ohne Urteil zum Code');
     if (!gilt) gastVergessen();
     appliedPromo = null;
+    angebotsAntwort = data;
     if (gastUebernehmen(data) < 0) return;
     var regeln = gilt && !gastSteht() ? gastGeltung(sprache) : '';
     msg.textContent = regeln || text;
@@ -1430,6 +1432,7 @@ function fetchOffers() {
   selectedOffer = null;
   gastAnfrage++;
   gastDienst = false;
+  angebotsAntwort = null;
   gastVergessen();
   showSkeletonCards();
 
@@ -1456,6 +1459,7 @@ function fetchOffers() {
     offersLoading.style.display = 'none';
     currentOffers = (data.offers || []).map(normalizeOffer);
     gastDienst = traegtGast(data.offers);
+    angebotsAntwort = data;
     var viewData = {
       location: 'Hotel Mulin',
       offer_count: currentOffers.length,
@@ -2046,15 +2050,25 @@ function confirmBtnHtml() {
   if (!b || b.totalCents <= 0) return CONFIRM_ICON + escapeHtml(tFallback('booking.confirm_reservation', 'Reservierung bestätigen'));
   return CONFIRM_ICON + escapeHtml(tFallback('booking.pay_continue', 'Weiter zur Zahlung') + ' · ' + b.currency + ' ' + (b.totalCents / 100).toFixed(2));
 }
+// Zahlung in der eigenen Seite (js/zahlung-drin.js): das Modul entscheidet allein, aus der
+// Angebotsantwort. Fehlt es oder das Feld, laeuft alles ueber den Zahlungslink.
+function zahlungDrin() {
+  return !!window.amZahlungDrin && window.amZahlungDrin.moeglich(angebotsAntwort);
+}
+var PAY_HINT_DRIN = {
+  de: 'Sie bezahlen jetzt den vollen Betrag per Karte oder Twint. Ihre Buchung entsteht erst mit der erfolgreichen Zahlung.',
+  en: 'You pay the full amount by card or Twint now. Your booking is only made once the payment has gone through.'
+};
 function payHintText() {
   var b = getPriceBreakdown();
   if (!b || b.totalCents <= 0) return '';
+  var drin = zahlungDrin();
   var frist = (window.amZahlung && window.amZahlung.FRIST_MIN) || 90;
-  var text = tFallback('booking.pay_hint', 'Sie bezahlen jetzt den vollen Betrag per Karte oder Twint. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.').replace('{frist}', String(frist));
+  var text = drin ? PAY_HINT_DRIN[gastSprache()] || PAY_HINT_DRIN.en : tFallback('booking.pay_hint', 'Sie bezahlen jetzt den vollen Betrag per Karte oder Twint. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.').replace('{frist}', String(frist));
   var fee = selectedOffer.cancellationFee || {};
   var due = selectedOffer.category !== 'Non-Refundable' && fee.dueDateTime ? formatPolicyDate(fee.dueDateTime) : '';
   if (due) text += ' ' + tFallback('booking.pay_hint_free_until', 'Kostenlose Stornierung bis {datum}.').replace('{datum}', due);
-  text += ' ' + tFallback('booking.pay_hint_language', 'Die Zahlungsseite erscheint in der Sprache Ihres Browsers, Sie können sie dort umstellen.');
+  if (!drin) text += ' ' + tFallback('booking.pay_hint_language', 'Die Zahlungsseite erscheint in der Sprache Ihres Browsers, Sie können sie dort umstellen.');
   return text;
 }
 function updatePayHint() {
@@ -2095,22 +2109,6 @@ if (confirmBtn) {
       rate_name: selectedOffer.ratePlanName || '',
       promo_code: appliedPromo ? appliedPromo.code : '',
     });
-
-    confirmBtn.disabled = true;
-    confirmBtn.innerHTML = '<span class="spinner-inline"></span> ' + (window.t ? window.t('booking.processing') : 'Wird verarbeitet...');
-    // Show progress updates
-    var progressMsgs = [
-      window.t ? window.t('booking.processing') : 'Reservierung wird erstellt...',
-      'Zahlungslink wird generiert...',
-      'Fast fertig...'
-    ];
-    var progressIdx = 0;
-    var progressTimer = setInterval(function () {
-      progressIdx++;
-      if (progressIdx < progressMsgs.length) {
-        confirmBtn.innerHTML = '<span class="spinner-inline"></span> ' + progressMsgs[progressIdx];
-      }
-    }, 5000);
 
     var roomCents = selectedOffer.totalGrossAmount ? Math.round(selectedOffer.totalGrossAmount.amount * 100) : 0;
 
@@ -2180,62 +2178,91 @@ if (confirmBtn) {
     } catch (e) { /* nie die Buchung brechen */ }
 
 
-    fetch(API_BASE + '/api/bookings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      mode: 'cors',
-    })
-    .then(function (res) { return res.json(); })
-    .then(function (data) {
-      clearInterval(progressTimer);
-      confirmBtn.disabled = false;
-      confirmBtn.innerHTML = confirmBtnHtml();
-
-      if (data.success) {
-        buchungGesendet = true;
-        var finalTotal = fullCents / 100;
-        var confirmedData = {
-          booking_id: data.confirmationId || '',
-          reservation_id: data.reservationId || '',
-          total_price: finalTotal,
-          currency: selectedOffer.totalGrossAmount ? selectedOffer.totalGrossAmount.currency : 'CHF',
-          promo_code: appliedPromo ? appliedPromo.code : '',
-        };
-        if (deepLink && deepLink.source) confirmedData.source = deepLink.source;
-        // Aus den bestaetigten Daten (Bauplan kauf-nach-zahlung, K7): total_price
-        // und currency werden hier auf data gemerkt, damit payment_completed
-        // spaeter denselben Betrag traegt, ohne ihn neu zu berechnen.
-        data.total_price = confirmedData.total_price;
-        data.currency = confirmedData.currency;
-        data.gebucht_am = new Date().getTime();
-        gtmPush('booking_confirmed', confirmedData);
-
-        guestForm.querySelector('.form-grid').style.display = 'none';
-        guestForm.querySelector('.form-actions').style.display = 'none';
-        var promoSection = guestForm.querySelector('.promo-code-section');
-        if (promoSection) promoSection.style.display = 'none';
-        var gastMount = document.getElementById('gastMount');
-        if (gastMount) gastMount.hidden = true;
-
-        if (data.paymentRequired === false) {
-          showFreeBookingConfirmation(data.confirmationId, email);
-        } else if (data.paymentLink) {
-          goToPayment(data.paymentLink, email, data);
-        } else {
-          showPaymentRetry(data.confirmationId, email, data);
+    // Der Weg ueber den Zahlungslink: erst reservieren, dann zur Zahlungsseite.
+    function buchen() {
+      confirmBtn.disabled = true;
+      confirmBtn.innerHTML = '<span class="spinner-inline"></span> ' + (window.t ? window.t('booking.processing') : 'Wird verarbeitet...');
+      // Show progress updates
+      var progressMsgs = [
+        window.t ? window.t('booking.processing') : 'Reservierung wird erstellt...',
+        'Zahlungslink wird generiert...',
+        'Fast fertig...'
+      ];
+      var progressIdx = 0;
+      var progressTimer = setInterval(function () {
+        progressIdx++;
+        if (progressIdx < progressMsgs.length) {
+          confirmBtn.innerHTML = '<span class="spinner-inline"></span> ' + progressMsgs[progressIdx];
         }
-      } else {
-        gtmPush('booking_error', { error_message: data.error || 'Booking failed', step: 'confirm_booking' });
-        showStatus('error', gastFehler(data.error) || serverFehler(data.error));
-      }
-    })
-    .catch(function (err) {
-      clearInterval(progressTimer);
-      confirmBtn.disabled = false;
-      confirmBtn.innerHTML = confirmBtnHtml();
-      showStatus('error', window.t ? window.t('booking.error_connection') : 'Verbindungsfehler. Bitte versuchen Sie es erneut.');
-      console.error('Booking error:', err);
+      }, 5000);
+
+      fetch(API_BASE + '/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        mode: 'cors',
+      })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        clearInterval(progressTimer);
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = confirmBtnHtml();
+
+        if (data.success) {
+          buchungGesendet = true;
+          var finalTotal = fullCents / 100;
+          var confirmedData = {
+            booking_id: data.confirmationId || '',
+            reservation_id: data.reservationId || '',
+            total_price: finalTotal,
+            currency: selectedOffer.totalGrossAmount ? selectedOffer.totalGrossAmount.currency : 'CHF',
+            promo_code: appliedPromo ? appliedPromo.code : '',
+          };
+          if (deepLink && deepLink.source) confirmedData.source = deepLink.source;
+          // Aus den bestaetigten Daten (Bauplan kauf-nach-zahlung, K7): total_price
+          // und currency werden hier auf data gemerkt, damit payment_completed
+          // spaeter denselben Betrag traegt, ohne ihn neu zu berechnen.
+          data.total_price = confirmedData.total_price;
+          data.currency = confirmedData.currency;
+          data.gebucht_am = new Date().getTime();
+          gtmPush('booking_confirmed', confirmedData);
+
+          guestForm.querySelector('.form-grid').style.display = 'none';
+          guestForm.querySelector('.form-actions').style.display = 'none';
+          var promoSection = guestForm.querySelector('.promo-code-section');
+          if (promoSection) promoSection.style.display = 'none';
+          var gastMount = document.getElementById('gastMount');
+          if (gastMount) gastMount.hidden = true;
+
+          if (data.paymentRequired === false) {
+            showFreeBookingConfirmation(data.confirmationId, email);
+          } else if (data.paymentLink) {
+            goToPayment(data.paymentLink, email, data);
+          } else {
+            showPaymentRetry(data.confirmationId, email, data);
+          }
+        } else {
+          gtmPush('booking_error', { error_message: data.error || 'Booking failed', step: 'confirm_booking' });
+          showStatus('error', gastFehler(data.error) || serverFehler(data.error));
+        }
+      })
+      .catch(function (err) {
+        clearInterval(progressTimer);
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = confirmBtnHtml();
+        showStatus('error', window.t ? window.t('booking.error_connection') : 'Verbindungsfehler. Bitte versuchen Sie es erneut.');
+        console.error('Booking error:', err);
+      });
+    }
+
+    if (!zahlungDrin()) { buchen(); return; }
+    // In der Seite bezahlen: gebucht wird erst nach der Zahlung, der Server vergleicht die
+    // gezeigte Summe mit seiner eigenen. buchen() kommt hoechstens einmal und nur, solange
+    // kein Zahlversuch hinausging.
+    drinGestartet = true;
+    window.amZahlungDrin.starten({
+      behaelter: document.body, body: payload, anzeige: getPriceBreakdown().totalCents,
+      sprache: gastSprache(), seite: 'start', rueckfall: buchen
     });
   });
 }
@@ -2443,6 +2470,40 @@ function showPaymentRetry(confirmationId, email, bookingData) {
     });
   }
 }
+
+// ========== ZAHLUNG IN DER SEITE (Bauplan mulin-zahlung-eingebettet) ==========
+var drinGestartet = false;   // dieser Seitenaufruf hat die Zahlung geoeffnet
+
+// Das Modul meldet booking_confirmed und payment_completed selbst, je genau einmal. Hat dieser
+// Besuch gebucht, wird die Maske geleert: ein zweiter Klick soll nicht nochmals buchen.
+function drinEreignis(name, daten) {
+  if (name === 'booking_confirmed' && deepLink && deepLink.source) daten.source = deepLink.source;
+  gtmPush(name, daten);
+  if (name !== 'booking_confirmed' || !drinGestartet) return;
+  buchungGesendet = true;
+  resetBookingFlow();
+}
+
+function hotelKontakt() {
+  var post = document.querySelector('a[href^="mailto:"]'), tel = document.querySelector('a[href^="tel:"]');
+  return post && tel ? { postfach: post.textContent.trim(), telefon: tel.textContent.trim() } : null;
+}
+
+// Nie zwei Dialoge: ist aus beiden Wegen etwas offen, wartet der Stand des Zahlungslinks
+// (js/zahlung.js) verborgen, bis der Dialog der neuen Zahlung zu ist.
+function einDialog() {
+  var alt = document.querySelector('.amz-grund'), neu = document.querySelector('.amzd-grund');
+  if (!alt || (alt.style.display === 'none') === !!neu) return;
+  alt.style.display = neu ? 'none' : '';
+  if (!neu && alt.firstChild) alt.firstChild.focus();
+}
+
+try {
+  if (window.amZahlungDrin) {
+    new MutationObserver(einDialog).observe(document.body, { childList: true });
+    window.amZahlungDrin.einrichten({ api: API_BASE, ereignis: drinEreignis, kontakt: hotelKontakt() });
+  }
+} catch (e) { /* der Zahlungslink laeuft auch ohne die Zahlung in der Seite */ }
 
 // Stand einer offenen Zahlung nach der Rueckkehr oder beim naechsten Besuch (js/zahlung.js).
 if (window.amZahlung) window.amZahlung.einrichten({ api: API_BASE, ereignis: gtmPush, zurueck: nachZahlung });
