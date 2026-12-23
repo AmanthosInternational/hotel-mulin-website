@@ -142,7 +142,7 @@ function ergebnis(angebot, daten) {
     var offer = window.amSofort.waehleOffer(daten.offers, angebot);
     var summe = offer ? window.amSofort.gesamt(offer, angebot.personen, 0) : null;
     if (offer && !(summe && typeof summe.gesamt === 'number' && isFinite(summe.gesamt))) { return null; }
-    return { offer: offer, summe: summe, offers: daten.offers };
+    return { offer: offer, summe: summe, offers: daten.offers, zahlung: daten.zahlung };
   } catch (e) { return null; }
 }
 
@@ -183,7 +183,7 @@ function raten(teile, auswahl, r) {
   } catch (e) { flex = null; }
   if (!flex || !fs || !isFinite(fs.gesamt) || (s && s.art !== 'nicht_erstattbar')) {
     teile.raten.appendChild(el('p', 'sf-storno', stornoSatz(s)));
-    return oeffne(teile, auswahl);
+    return oeffne(teile, auswahl, r.zahlung);
   }
   var mehr = Math.round((fs.gesamt - r.summe.gesamt) * 100) / 100;
   // Flexibel zuerst (flexOffer liefert sie nur mit einer Frist in der Zukunft); vorgewaehlt
@@ -208,15 +208,17 @@ function raten(teile, auswahl, r) {
       teile.preis.textContent = summeText(w[1], auswahl.angebot) + TEXT.inklusive;
       zaehle('sofort_rate', auswahl.angebot.id, w[4]);
       oeffne(teile, { angebot: auswahl.angebot, offer: w[0], anreise: auswahl.anreise, abreise: auswahl.abreise,
-        erwachsene: auswahl.erwachsene, kinder: auswahl.kinder });
+        erwachsene: auswahl.erwachsene, kinder: auswahl.kinder }, r.zahlung);
     });
     knoepfe.push(b);
     gruppe.appendChild(b);
   });
-  oeffne(teile, auswahl);
+  oeffne(teile, auswahl, r.zahlung);
 }
 
-function oeffne(teile, auswahl) {
+// zahlung ist das Feld der Angebotsantwort (Zahlung in der Seite); fehlt es, fehlt es auch hier.
+function oeffne(teile, auswahl, zahlung) {
+  if (zahlung) { auswahl.zahlung = zahlung; }
   try { window.amSofortBuchen.oeffnen(teile.behaelter, auswahl); }
   catch (e) { melde(teile.hinweis, 'Die Buchung ist hier gerade nicht möglich.', true); }
 }
