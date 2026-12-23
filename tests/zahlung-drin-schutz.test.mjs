@@ -377,21 +377,59 @@ test('nach gebucht beginnt die naechste Buchung mit neuer Sitzung, im selben Bes
   assert.ok(![erste, zweite].includes(b.wege('start')[0].body.sitzung));
 });
 
-test('Rueckkehr: die Adresse ist sofort sauber, details geht hoechstens einmal hinaus, danach nur noch stand', async () => {
+test('Rueckkehr: die erste details-Anfrage geht verloren, die zweite fuehrt zu gebucht', async () => {
+  for (const erste of ['bricht', { status: 502, daten: null }, { status: 429, daten: {} }]) {
+    const s = drin({ lager: lagerMit(), suche: RUECKKEHR, routen: { details: (b, nr) => (nr === 1 ? erste : gebucht), stand: pruefung } });
+    await s.vor(1900);
+    assert.deepEqual([s.sicht, s.wege('details').length], ['pruefung', 1]);
+    await s.vor(200);
+    const [a, b] = s.wege('details').map((p) => p.body);
+    assert.deepEqual(a, { vorgang: VORGANG, details: { redirectResult: 'X6Xt+fGC3!Y' } });
+    assert.deepEqual([b, s.sicht, s.wege('stand').length], [a, 'gebucht', 0]);
+    assert.equal(s.namen().filter((n) => n === 'payment_completed').length, 1);
+  }
+});
+
+test('Rueckkehr ohne Antwort: Adresse sofort sauber, dreimal dasselbe Ergebnis nachgereicht, danach nur noch stand', async () => {
   for (const [name, details] of Object.entries(UNGEWISS)) {
     const lager = lagerMit();
     const s = drin({ lager, suche: `${RUECKKEHR}&utm_source=x`, routen: { details, stand: pruefung } });
     assert.equal(s.location.search, '?utm_source=x', name);
-    await s.vor(5 * MINUTE);
-    assert.equal(s.sicht, 'pruefung', name);
+    await s.vor(10 * MINUTE);
     if (s.knopfDrin('pruefen')) s.knopfDrin('pruefen').click();
     await s.zurueckAusSpeicher();
     await s.vor(5 * MINUTE);
-    assert.equal(s.wege('details').length, 1, name);
-    assert.ok(s.wege('stand').length > 1, name);
-    // Neu geladen: das Ergebnis der Bank ist weg, der Vorgang steht noch im Speicher.
+    const wege = s.wege('details');
+    const warten = name === 'offen' ? 60000 : 0;
+    assert.deepEqual(wege.slice(1).map((p, i) => Math.round((p.t - wege[i].t - warten) / 1000)), [2, 5, 10], name);
+    assert.equal(new Set(wege.map((p) => JSON.stringify(p.body))).size, 1, name);
+    assert.ok(s.wege('stand').length > 1 && s.wege('stand')[0].t > wege[3].t, name);
+    assert.equal(s.sicht, 'pruefung', name);
+    // Das Ergebnis der Bank steht nur im Arbeitsspeicher: nach dem Neuladen ist es weg, der Vorgang nicht.
+    assert.ok(![...lager.m.values()].join().includes('X6Xt'), name);
     const neu = drin({ lager, suche: s.location.search, routen: { stand: gebucht } });
     await ruhe();
     assert.deepEqual([neu.wege('details').length, neu.wege('stand').length, neu.sicht], [0, 1, 'gebucht'], name);
   }
+});
+
+test('Rueckkehr mit auswertbarer Antwort: details geht genau einmal hinaus', async () => {
+  const faelle = [pruefung, aktion, ok({ ergebnis: 'gebucht' }), ...[400, 403, 404].map((status) => ({ status, daten: {} }))];
+  for (const details of faelle) {
+    const s = drin({ lager: lagerMit(), suche: RUECKKEHR, routen: { details, stand: pruefung } });
+    await s.vor(5 * MINUTE);
+    assert.deepEqual([s.wege('details').length, s.sicht], [1, 'pruefung'], JSON.stringify(details));
+    assert.ok(s.wege('stand').length > 1);
+  }
+});
+
+test('Rueckkehr: schliesst der Gast vor der Zustellung, bleibt das Ergebnis der Bank fuer den naechsten Klick', async () => {
+  const s = drin({ lager: lagerMit(), suche: RUECKKEHR, routen: { details: (b, nr) => (nr === 1 ? 'bricht' : gebucht), stand: pruefung } });
+  await ruhe();
+  s.knopfDrin('zu').click();
+  await s.vor(5 * MINUTE);
+  assert.deepEqual([s.sicht, s.wege('details').length], [null, 1]);
+  await s.starten();
+  const [a, b] = s.wege('details').map((p) => p.body);
+  assert.deepEqual([b, s.sicht, s.wege('start').length], [a, 'gebucht', 0]);
 });

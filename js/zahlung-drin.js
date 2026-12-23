@@ -28,6 +28,7 @@ var START_MS = 8000;           // so lange warten wir auf start, danach auf das 
 var ANTWORT_MS = 60000;        // der Server bucht im selben Aufruf und hat dafuer 25 Sekunden
 var ZUR_BANK_MS = 20000;       // steht die Seite nach der Weiterleitung noch, fragen wir nach
 var ABSTAENDE_S = [2, 3, 5, 8, 13, 20, 30, 40, 50, 60, 60, 60];  // zusammen knapp sechs Minuten
+var BANK_S = [2, 5, 10];        // so oft und so spaet nochmals, wenn das Ergebnis der Bank verloren ging
 var ZWEIFEL_MS = 10000;        // abgelehnt aus stand gilt erst beim zweiten Mal, so weit auseinander
 var VERSUCHE_MAX = 3;
 var HALTBAR_MS = 24 * 3600000;
@@ -79,15 +80,15 @@ var STIL = '.amzd-grund{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100
   '.amzd{position:relative;box-sizing:border-box;width:100%;max-width:480px;margin:auto;padding:28px 16px 20px;background:#fff;color:#2C2C2C;border-top:6px solid;border-radius:12px;font-family:var(--font-body,sans-serif);text-align:center;outline:none}' +
   '.amzd>h2{margin:0 36px 12px;font-size:1.35rem;line-height:1.3;color:#2C2C2C;font-family:var(--font-heading,inherit)}' +
   '.amzd>p{margin:0 0 12px;font-size:1rem;line-height:1.5;color:#2C2C2C}.amzd>.amzd-klein{font-size:.875rem;color:#595959}.amzd-klein a{color:inherit;text-decoration:underline}' +
-  '.amzd-feld{margin:0 0 16px;text-align:left}' +
   '.amzd-knopf{display:block;box-sizing:border-box;width:100%;min-height:48px;margin:0 0 10px;padding:10px 16px;border:1px solid #767676;border-radius:8px;background:#fff;color:#2C2C2C;font:inherit;font-weight:600;cursor:pointer}' +
-  '.amzd-knopf[disabled]{opacity:.5;cursor:default}' +
+  '.amzd-knopf[disabled]{opacity:.5;cursor:default}.amzd-feld{margin:0 0 16px;text-align:left}' +
   '.amzd-x{position:absolute;top:6px;right:6px;width:44px;min-height:44px;margin:0;padding:0;border:0;font-size:1.6rem;font-weight:400;line-height:1}' +
   '.amzd-knopf:focus-visible,.amzd-klein a:focus-visible{outline:3px solid #1D4ED8;outline-offset:2px}';
 
 var haken = null;        // { api, ereignis, kontakt } aus einrichten()
 var auftrag = null;      // laufendes starten(): Optionen, Sitzung, Antwort von start, Zahl der Versuche
 var frage = null;        // Vorgang, dessen Ausgang wir erfragen
+var ausBank = null;      // Ergebnis der Bank, bis der Server es hat: { vorgang, details, nr }; nie im Speicher
 var sdk = null;          // Versprechen: Skript und Stil sind da
 var grund = null, dropin = null, vorherFokus = null, uhr = null;  // Dialog im Dokument und was daran haengt
 var lauf = 0;            // macht Antworten auf ueberholte Schritte wirkungslos
@@ -200,12 +201,11 @@ function knopf(name) {
 function zeigen(ansicht, mehr) {
   var a = ANSICHTEN[ansicht], m = mehr || {}, w = texte(), dialog = bauen('div', 'amzd'), zu = knopf('zu'), p;
   function dazu(art, klasse, inhalt) { return dialog.appendChild(bauen(art, klasse, inhalt)); }
-  function verweis(ziel, inhalt) { var l = p.appendChild(bauen('a', '', inhalt)); l.href = ziel; return l; }
+  function verweis(ziel, inhalt) { var l = p.appendChild(bauen('a', '', inhalt)); l.href = ziel; l.rel = 'noopener'; return l; }
   if (!grund) vorherFokus = document.activeElement;
   if (auftrag) auftrag.laeuft = false;
   abraeumen();
-  grund = bauen('div', 'amzd-grund');
-  grund.setAttribute('data-ansicht', ansicht);
+  grund = bauen('div', 'amzd-grund'); grund.setAttribute('data-ansicht', ansicht);
   [['role', 'dialog'], ['aria-modal', 'true'], ['aria-labelledby', 'amzdTitel'], ['aria-describedby', 'amzdText']]
     .forEach(function (x) { dialog.setAttribute(x[0], x[1]); });
   dialog.tabIndex = -1; dialog.style.borderTopColor = a.farbe;
@@ -215,11 +215,7 @@ function zeigen(ansicht, mehr) {
   if (m.nummer) dazu('p', 'amzd-klein', w.nummer + ' ' + m.nummer);
   if (ansicht === 'zahlen') dazu('div', 'amzd-feld');  // hier sitzt das Drop-in
   (m.knoepfe || a.knoepfe).forEach(function (name) { dialog.appendChild(knopf(name)); });
-  if (ansicht === 'zahlen') {
-    p = dazu('p', 'amzd-klein');
-    p = verweis('./agb.html', w.agb);
-    p.target = '_blank'; p.rel = 'noopener';
-  }
+  if (ansicht === 'zahlen') { p = dazu('p', 'amzd-klein'); verweis('./agb.html', w.agb).target = '_blank'; }
   if (a.kontakt || m.kontakt) {
     p = dazu('p', 'amzd-klein', w.fragen + ' ');
     if (haken.kontakt) {
@@ -340,7 +336,7 @@ function bezahlen(zustand, actions) {
   wecker(null);
   a.laeuft = a.gesendet = true;
   a.versuche += 1;
-  frage = { vorgang: d.vorgang, details: null, nr: 0, zweifel: 0 };
+  frage = { vorgang: d.vorgang, nr: 0, zweifel: 0 };
   Array.prototype.forEach.call(grund.querySelectorAll('button'), function (k) { if (k.getAttribute('data-knopf')) k.disabled = true; });
   DATEN.forEach(function (k) { if (zustand.data[k] !== undefined) daten[k] = zustand.data[k]; });
   melden('zahlung_drin_gesendet');
@@ -352,8 +348,8 @@ function bezahlen(zustand, actions) {
     else if (x.status === 200 && x.daten.ergebnis === 'aktion' && action && action.type === 'redirect' && passt(action.url, /^https?:/)) {
       wecker(function () { pruefen(d.vorgang); }, ZUR_BANK_MS);
       actions.resolve({ resultCode: 'RedirectShopper', action: action });
-    } else if (x.status !== 200 || !ausgang(x.daten)) pruefen(d.vorgang, null, true);
-  }, function () { if (meiner === lauf) pruefen(d.vorgang, null, true); });
+    } else if (x.status !== 200 || !ausgang(x.daten)) pruefen(d.vorgang, true);
+  }, function () { if (meiner === lauf) pruefen(d.vorgang, true); });
 }
 
 // Zeigt einen endgueltigen Ausgang; false heisst: noch keiner, weiter fragen.
@@ -385,8 +381,8 @@ function gebucht(nummer) {
 }
 
 // Fragt den Ausgang mit wachsendem Abstand, zuerst sofort oder nach dem ersten Abstand.
-function pruefen(vorgang, details, spaet) {
-  frage = { vorgang: vorgang, details: details, nr: 0, zweifel: 0 };
+function pruefen(vorgang, spaet) {
+  frage = { vorgang: vorgang, nr: 0, zweifel: 0 };
   zeigen('pruefung');
   if (spaet) spaeter(0); else fragen();
 }
@@ -396,20 +392,25 @@ function spaeter(mindestens) {
   frage.nr += 1;
 }
 function fragen() {
-  var f = frage, meiner = lauf, bank = f.details, body = { vorgang: f.vorgang };
-  // Das Ergebnis der Bank geht hoechstens einmal hinaus: ein altes koennte einen neuen Versuch zuruecksetzen.
-  f.details = null;
-  if (bank) body.details = bank;
-  senden(bank ? 'details' : 'stand', body, ANTWORT_MS).then(function (x) {
+  var f = frage, meiner = lauf, bank = ausBank && ausBank.vorgang === f.vorgang ? ausBank : null;
+  // Ging das Ergebnis der Bank verloren, geht dasselbe nochmals hinaus: der Server erkennt es wieder.
+  function ungewiss(verloren) {
+    f.zweifel = 0;
+    if (bank && verloren && bank.nr < BANK_S.length) { wecker(fragen, BANK_S[bank.nr] * 1000); bank.nr += 1; return; }
+    if (bank) ausBank = null;
+    spaeter(0);
+  }
+  senden(bank ? 'details' : 'stand', bank ? { vorgang: f.vorgang, details: bank.details } : { vorgang: f.vorgang }, ANTWORT_MS).then(function (x) {
     if (meiner !== lauf) return;
-    if (x.status !== 200) { f.zweifel = 0; spaeter(0); return; }
+    if (x.status !== 200) { ungewiss(x.status >= 500 || x.status === 429); return; }
+    if (bank) ausBank = null;
     if (x.daten.ergebnis === 'abgelehnt' && !bank) {
       // Ein verspaeteter Zahlversuch kann noch ankommen: eine Antwort allein gibt nichts frei.
       if (!f.zweifel) f.zweifel = jetzt();
       if (jetzt() - f.zweifel < ZWEIFEL_MS) { spaeter(ZWEIFEL_MS); return; }
     } else f.zweifel = 0;
     if (!ausgang(x.daten)) spaeter(0);
-  }, function () { if (meiner === lauf) { f.zweifel = 0; spaeter(0); } });
+  }, function () { if (meiner === lauf) ungewiss(true); });
 }
 
 // ---- Rueckkehr und naechster Besuch ----
@@ -423,7 +424,8 @@ function aufnehmen() {
   if (UUID.test(vorgang)) {
     rest = window.location.search.slice(1).split('&').filter(function (p) { return !/^(zahlung|redirectResult)=/.test(p); }).join('&');
     try { window.history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash); } catch (e) { /* bleibt stehen */ }
-    pruefen(vorgang, bank ? { redirectResult: bank } : null);
+    if (bank) ausBank = { vorgang: vorgang, details: { redirectResult: bank }, nr: 0 };
+    pruefen(vorgang);
   } else if (z && z.vorgang && !z.gemeldet) pruefen(z.vorgang);
   else if (grund && frage) pruefen(frage.vorgang);
 }
