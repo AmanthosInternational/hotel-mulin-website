@@ -29,6 +29,8 @@
  *   Hinweis und das Kaestchen zum Newsletter aus js/gast-code.js ueber dem Knopf, und der
  *   Body bekommt newsletter (der Haken dieses Formulars) und einen gemerkten gastcode.
  *   Ohne das Feld bleibt das Formular, wie es war.
+ *   Bauplan mulin-zahlung-eingebettet: traegt auswahl.zahlung den Wert, den js/zahlung-drin.js
+ *   verlangt, zahlt der Gast in der Seite; jeder Rueckfall nimmt den Weg oben.
  * Stil: ES5 (var, keine Arrow-Functions), wie booking.js.
  */
 (function () {
@@ -49,6 +51,9 @@ var TEXT = {
   // Wie am letzten Knopf der Hauptstrecke (booking.pay_hint, pay_continue).
   zahlung: 'Sie bezahlen jetzt den vollen Betrag per Karte oder Twint. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.',
   sprache: 'Die Zahlungsseite erscheint in der Sprache Ihres Browsers, Sie können sie dort umstellen.',
+  // Zahlung in der Seite: vor der Zahlung gibt es keine Reservierung.
+  zahlungDrin: 'Sie bezahlen jetzt den vollen Betrag per Karte oder Twint. Ihre Buchung entsteht erst mit der erfolgreichen Zahlung.',
+  gebucht: 'Ihr Zimmer ist gebucht',
   agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).',
   knopf: 'Weiter zur Zahlung',
   laeuft: 'Wird gebucht ...',
@@ -75,7 +80,8 @@ var frueher = [];  // { b: Behaelter, f: Felder } je Behaelter, damit Angaben ei
 var fokusGezaehlt = false;
 var autoFokus = false;  // Fokus durch die Pruefung, kein Feldfokus des Gastes
 var formNr = 0;         // eindeutige ids der Fehlertexte je geoeffnetem Formular
-// Seitenweit (Befund E1): 'laeuft' waehrend des POST, nach 201 'weiter' oder 'eingegangen';
+// Seitenweit (Befund E1): 'laeuft' waehrend des POST, nach 201 'weiter' oder 'eingegangen',
+// nach einer Zahlung in der Seite 'gebucht';
 // jedes neu geoeffnete Formular uebernimmt die Sperre, die Antwort gilt dem zuletzt geoeffneten.
 var sperre = null, aktiv = null;
 
@@ -102,8 +108,12 @@ function verweis(href, text) { var a = el('a', '', text); a.setAttribute('href',
 
 function betrag(x) { return 'CHF ' + (Math.round(Number(x) * 100) / 100).toFixed(2); }
 
+// Das Modul entscheidet allein, aus dem Feld zahlung der Angebotsantwort.
+function zahlungDrin(auswahl) { return !!window.amZahlungDrin && window.amZahlungDrin.moeglich(auswahl); }
+
 // Die Frist kommt aus js/zahlung.js wie auf der Hauptstrecke, ohne das Modul 90 Minuten.
-function zahlungText() {
+function zahlungText(auswahl) {
+  if (zahlungDrin(auswahl)) { return TEXT.zahlungDrin; }
   var frist = (window.amZahlung && window.amZahlung.FRIST_MIN) || 90;
   return TEXT.zahlung.replace('{frist}', String(frist)) + ' ' + TEXT.sprache;
 }
@@ -229,7 +239,7 @@ function oeffnen(behaelter, auswahl) {
   if (alt) { alt.f = felder; } else { frueher.push({ b: behaelter, f: felder }); }
   form.appendChild(el('p', 'sofort-buchen-preis', TEXT.preis + betrag(preis.gesamt) + TEXT.preisZusatz));
   form.appendChild(el('p', 'sofort-buchen-storno', stornoSatz(s)));
-  form.appendChild(el('p', 'sofort-buchen-zahlung', zahlungText()));
+  form.appendChild(el('p', 'sofort-buchen-zahlung', zahlungText(auswahl)));
   // Neuer Tab, damit die Angaben im Formular stehen bleiben.
   var agb = el('a', '', TEXT.agb), agbZeile = el('p', 'sofort-buchen-zahlung');
   agb.href = './agb.html'; agb.target = '_blank'; agb.rel = 'noopener';
@@ -346,18 +356,38 @@ function oeffnen(behaelter, auswahl) {
       try { if (baustein.felder().gastcode) { body.gastcode = baustein.felder().gastcode; } }
       catch (e) { /* ohne Code buchen */ }
     }
-    dies.zu = true; sperre = 'laeuft';
-    knopf.disabled = true;
-    knopf.textContent = TEXT.laeuft;
     hinweis.hidden = true;
     metaEreignis('begin_checkout', { total_price: preis.gesamt, currency: 'CHF' });
     zaehle('sofort_absenden', id, rate);
+    if (!zahlungDrin(auswahl)) { return buchen(body); }
+    // Der Server vergleicht die gezeigte Summe mit seiner eigenen. buchen kommt hoechstens
+    // einmal und nur, solange kein Zahlversuch hinausging.
+    window.amZahlungDrin.starten({ behaelter: document.body, body: body, anzeige: Math.round(preis.gesamt * 100),
+      sprache: 'de', seite: 'sofort', ereignis: drinEreignis, rueckfall: function () { buchen(body); } });
+  }
+
+  // Der Weg ueber den Zahlungslink: erst reservieren, dann zur Zahlungsseite.
+  function buchen(body) {
+    dies.zu = true; sperre = 'laeuft';
+    knopf.disabled = true;
+    knopf.textContent = TEXT.laeuft;
     fetch(API_BASE + '/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body), mode: 'cors' })
       .then(function (res) {
         return res.json().then(function (d) { return [res.status, d]; }, function () { return [res.status, null]; });
       })
       .then(function (r) { antwort(r[0], r[1], body); }, fehlschlag);
+  }
+
+  // Das Modul meldet booking_confirmed und payment_completed selbst, je genau einmal. Danach
+  // bleibt das Formular zu: ein zweiter Klick soll nicht nochmals buchen.
+  function drinEreignis(name, daten) {
+    drinMessen(name, daten, id);
+    if (name !== 'booking_confirmed') { return; }
+    zaehle('sofort_gebucht', id, rate);
+    aufAktiv(); dies.zu = true; sperre = 'gebucht';
+    knopf.disabled = true;
+    knopf.textContent = TEXT.gebucht;
   }
 
   form.addEventListener('submit', function (ev) {
@@ -386,6 +416,27 @@ function freigeben() {
 }
 
 window.amSofortBuchen = { oeffnen: oeffnen };
+
+// Die Schritte der Zahlung zaehlt Plausible, Buchung und Kauf gehen wie heute an Meta.
+function drinMessen(name, daten, angebot) {
+  if (/^zahlung_drin_/.test(name)) { zaehle(name, angebot, daten.step); } else { metaEreignis(name, daten); }
+}
+
+// Nie zwei Dialoge, wie booking.js: ist aus beiden Wegen etwas offen, wartet der Stand des
+// Zahlungslinks verborgen, bis der Dialog der neuen Zahlung zu ist.
+function einDialog() {
+  var alt = document.querySelector('.amz-grund'), neu = document.querySelector('.amzd-grund');
+  if (!alt || (alt.style.display === 'none') === !!neu) { return; }
+  alt.style.display = neu ? 'none' : '';
+  if (!neu && alt.firstChild) { alt.firstChild.focus(); }
+}
+
+try {
+  if (window.amZahlungDrin) {
+    new MutationObserver(einDialog).observe(document.body, { childList: true });
+    window.amZahlungDrin.einrichten({ api: API_BASE, ereignis: drinMessen, kontakt: KONTAKT });
+  }
+} catch (e) { /* der Zahlungslink laeuft auch ohne die Zahlung in der Seite */ }
 
 try { window.amZahlung.einrichten({ api: API_BASE, ereignis: metaEreignis, zurueck: freigeben }); }
 catch (e) { /* ohne das Modul bleibt die Seite, wie sie ist */ }

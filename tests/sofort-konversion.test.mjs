@@ -640,6 +640,22 @@ test('erster Bildschirm: ohne Live-Preis bleibt die Zeile leer, ohne Karten gibt
   assert.match(lies('css/sofort.css'), /\.sf-kopfab:empty/, 'leer unsichtbar');
 });
 
+// Bauplan mulin-zahlung-eingebettet: ohne die Weitergabe weiss das Formular nie, dass der Gast in der
+// Seite bezahlen kann. Fehlt das Feld, bleibt die Auswahl nach Kontrakt, wie sie war.
+test('das Feld zahlung der Angebotsantwort reist mit, vorgewaehlt, nach der Ratenwahl und ohne Ratenwahl', async () => {
+  const ohneFlex = { ...LIVE, offers: LIVE.offers.filter((o) => o.category === 'Non-Refundable') };
+  for (const zahlung of ['drin', undefined]) {
+    const mitFeld = (d) => (zahlung ? { ...d, zahlung } : d);
+    const s = seite({ suche: ANZEIGE('mulin-januar-202701'), antwort: () => [200, mitFeld(LIVE)] });
+    await ruhe();
+    s.raten('k6-januar').find((k) => k.getAttribute('aria-pressed') === 'false').click();
+    const t = seite({ suche: ANZEIGE('mulin-januar-202701'), antwort: () => [200, mitFeld(ohneFlex)] });
+    await ruhe();
+    assert.deepEqual([s.auf.oeffnen.length, t.auf.oeffnen.length], [2, 1]);
+    for (const a of [...s.auf.oeffnen, ...t.auf.oeffnen]) assert.deepEqual(['zahlung' in a, a.zahlung], [!!zahlung, zahlung]);
+  }
+});
+
 test('statisch: ES5, kein fbq, kein Gedankenstrich und kein scharfes s, hoechstens 500 Zeilen je Produktivdatei', () => {
   for (const p of ['js/sofort-kern.js', 'js/sofort-seite.js', 'js/sofort-buchen.js', 'css/sofort.css']) {
     const roh = lies(p);
