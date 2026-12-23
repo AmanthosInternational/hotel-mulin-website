@@ -2,7 +2,7 @@
 // die vier Routen geht, Rueckkehr von der Bank, Abstaende. Schutzregeln: zahlung-drin-schutz.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { drin, ruhe, quelle, lagerMit, ok, gebucht, aktion, BODY, GAST, START_GUT, MODUL, VORGANG, SITZUNG, NUMMER, BETRAG, MINUTE } from './zahlung-drin-stub.mjs';
+import { drin, ruhe, quelle, lagerMit, ok, gebucht, aktion, BODY, GAST, START_GUT, KONTAKT, MODUL, VORGANG, SITZUNG, NUMMER, BETRAG, MINUTE } from './zahlung-drin-stub.mjs';
 
 const SUCHE = `?utm_source=x&zahlung=${VORGANG}&redirectResult=X6Xt%2BfGC3%21Y`;
 const ergebnis = (e, mehr = {}) => ok({ ergebnis: e, ...mehr });
@@ -232,8 +232,7 @@ test('stand: wachsender Abstand mit Obergrenze, danach Kontakt und Knopf statt e
   const abstand = t.slice(1).map((x, i) => x - t[i]);
   assert.ok(abstand.every((x, i) => i === 0 || x >= abstand[i - 1]) && Math.max(...abstand) <= 61000, String(abstand));
   assert.ok(t.at(-1) - t[0] > 3 * MINUTE && t.length <= 15, String(t.length));
-  assert.ok(s.dialogDrin.textContent.includes(s.drin.TEXTE.de.pruefung[2]) && s.dialogDrin.textContent.includes('mulin@amanthos.com'));
-  assert.ok(s.dialogDrin.alle((k) => k.href === 'tel:+41415627662').length === 1);
+  assert.ok(s.dialogDrin.textContent.includes(s.drin.TEXTE.de.pruefung[2]) && s.dialogDrin.textContent.includes(KONTAKT.postfach));
   s.knopfDrin('pruefen').click();
   await ruhe();
   assert.equal(s.wege('stand').length, t.length + 1);
@@ -272,4 +271,15 @@ test('dev-server: die Stellen, die er im Speicher umschreibt, stehen genau so im
   assert.equal(code.split("'https://checkoutshopper-{umgebung}.cdn.adyen.com/").length, 2);
   assert.equal(code.match(/adyen\.com/g).length, 1, 'kein zweiter Weg zu Adyen');
   for (const name of ['SRI_JS', 'SRI_CSS']) assert.match(code, new RegExp(`var ${name} = 'sha384-[^']+';`));
+});
+
+test('Kontakt kommt von der Seite; fehlt er, fuehrt die Ansicht zum Impressum, nie ins Leere', async () => {
+  const ziele = async (kontakt) => {
+    const s = drin({ kontakt, routen: { zahlen: ergebnis('klaerung') } });
+    await s.starten();
+    await s.zahlen();
+    return s.dialogDrin.alle((k) => k.tagName === 'A').map((k) => k.href);
+  };
+  assert.deepEqual(await ziele(KONTAKT), ['mailto:hotel@example.com', 'tel:0000000']);
+  assert.deepEqual(await ziele(null), ['./impressum.html']);
 });

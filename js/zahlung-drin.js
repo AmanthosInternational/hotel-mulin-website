@@ -3,7 +3,8 @@
  * Betrag rechnet der Server, gebucht wird erst nach der Zahlung.
  *
  *   moeglich(antwortAngebote)      true, wenn die Angebotsantwort zuoberst zahlung: 'drin' traegt
- *   einrichten({ api, ereignis })  einmal je Seite; nimmt ?zahlung=<vorgang> und einen offenen Vorgang auf
+ *   einrichten({ api, ereignis, kontakt })  einmal je Seite; nimmt ?zahlung=<vorgang> und einen offenen Vorgang auf;
+ *     kontakt { postfach, telefon } des Hotels, ohne ihn verweisen die Ansichten auf das Impressum
  *   starten({ behaelter, body, anzeige, sprache, seite, rueckfall, ereignis })
  *     body wie fuer /api/bookings, anzeige der gezeigte Endbetrag in Rappen (ganze Zahl),
  *     seite 'start' oder 'sofort', behaelter ohne transform (Vorgabe body des Dokuments).
@@ -33,7 +34,6 @@ var HALTBAR_MS = 24 * 3600000;
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 var DATEN = ['paymentMethod', 'browserInfo', 'riskData', 'origin'];
 
-var KONTAKT = { postfach: 'mulin@amanthos.com', telefon: '+41\u00a041\u00a0562\u00a076\u00a062' };
 // Je Ansicht Titel, Text und der zweite Text (Laden, lange Pruefung, kein Versuch mehr).
 var TEXTE = {
   de: {
@@ -46,7 +46,7 @@ var TEXTE = {
     geaendert: ['Das Angebot ist nicht mehr aktuell', 'Preis oder Verfügbarkeit hat sich geändert, bitte neu suchen. Sie wurden nicht belastet.'],
     fehler: ['Die Zahlung konnte nicht starten', 'Sie wurden nicht belastet, bitte neu suchen.'],
     knopf: { andere: 'Andere Zahlart, zum Beispiel Twint', nochmals: 'Andere Karte verwenden', pruefen: 'Status prüfen', neu: 'Neu suchen', zu: 'Schliessen' },
-    nummer: 'Buchungsnummer', agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).', fragen: 'Fragen? Wir helfen gerne:', locale: 'de-DE'
+    nummer: 'Buchungsnummer', agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).', fragen: 'Fragen? Wir helfen gerne:', impressum: 'Kontakt', locale: 'de-DE'
   },
   en: {
     zahlen: ['Secure payment', 'Total {betrag}. Your booking is only made once the payment has gone through.', 'We are preparing the payment.'],
@@ -58,7 +58,7 @@ var TEXTE = {
     geaendert: ['This offer is no longer up to date', 'The price or availability has changed, please search again. You have not been charged.'],
     fehler: ['The payment could not start', 'You have not been charged, please search again.'],
     knopf: { andere: 'Another way to pay, for example Twint', nochmals: 'Use another card', pruefen: 'Check status', neu: 'Search again', zu: 'Close' },
-    nummer: 'Booking number', agb: 'Our terms and conditions apply.', fragen: 'Questions? We are happy to help:', locale: 'en-US'
+    nummer: 'Booking number', agb: 'Our terms and conditions apply.', fragen: 'Questions? We are happy to help:', impressum: 'Contact', locale: 'en-US'
   }
 };
 
@@ -85,7 +85,7 @@ var STIL = '.amzd-grund{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100
   '.amzd-x{position:absolute;top:6px;right:6px;width:44px;min-height:44px;margin:0;padding:0;border:0;font-size:1.6rem;font-weight:400;line-height:1}' +
   '.amzd-knopf:focus-visible,.amzd-klein a:focus-visible{outline:3px solid #1D4ED8;outline-offset:2px}';
 
-var haken = null;        // { api, ereignis } aus einrichten()
+var haken = null;        // { api, ereignis, kontakt } aus einrichten()
 var auftrag = null;      // laufendes starten(): Optionen, Sitzung, Antwort von start, Zahl der Versuche
 var frage = null;        // Vorgang, dessen Ausgang wir erfragen
 var sdk = null;          // Versprechen: Skript und Stil sind da
@@ -222,9 +222,11 @@ function zeigen(ansicht, mehr) {
   }
   if (a.kontakt || m.kontakt) {
     p = dazu('p', 'amzd-klein', w.fragen + ' ');
-    verweis('mailto:' + KONTAKT.postfach, KONTAKT.postfach);
-    p.appendChild(bauen('span', '', ', '));
-    verweis('tel:' + KONTAKT.telefon.replace(/\s/g, ''), KONTAKT.telefon);
+    if (haken.kontakt) {
+      verweis('mailto:' + haken.kontakt.postfach, haken.kontakt.postfach);
+      p.appendChild(bauen('span', '', ', '));
+      verweis('tel:' + haken.kontakt.telefon.replace(/ /g, ''), haken.kontakt.telefon).style.whiteSpace = 'nowrap';
+    } else verweis('./impressum.html', w.impressum).target = '_blank';
   }
   zu.className += ' amzd-x'; zu.textContent = '×'; zu.setAttribute('aria-label', w.knopf.zu);
   dialog.appendChild(zu);

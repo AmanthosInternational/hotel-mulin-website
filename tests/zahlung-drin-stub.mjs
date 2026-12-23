@@ -11,6 +11,7 @@ export const FELDER = ['betrag', 'gemeldet', 'haus', 'sitzung', 'v', 'vorgang', 
 export const VORGANG = '11111111-1111-4111-8111-111111111111';
 export const VORGANG_2 = '22222222-2222-4222-8222-222222222222';
 export const SITZUNG = '33333333-3333-4333-8333-333333333333';
+export const KONTAKT = { postfach: 'hotel@example.com', telefon: '000 00 00' };
 export const NUMMER = 'TEST-0001';
 export const BETRAG = 47280;
 export const GAST = { firstName: 'Testvorname', lastName: 'Testnachname', email: 'gast@example.com', phone: '0000000' };
@@ -32,7 +33,7 @@ export function lagerMit(mehr) {
  * routen: { start, zahlen, details, stand } je Wert oder Funktion (body, nr) -> Antwort, 'bricht'
  * oder 'offen'. sdk: ok | bricht | stumm | stil (Stil faellt aus) | felder (Kartenfelder bleiben aus).
  */
-export function drin({ routen = {}, sdk = 'ok', einrichten = true, hakenWirft = false, ...opts } = {}) {
+export function drin({ routen = {}, sdk = 'ok', einrichten = true, kontakt = KONTAKT, hakenWirft = false, ...opts } = {}) {
   const alle = { start: ok(START_GUT), zahlen: gebucht, details: gebucht, stand: gebucht, ...routen };
   const zaehler = {};
   const s = seite({ ...opts, antwort: (pfad, body) => {
@@ -79,6 +80,6 @@ export function drin({ routen = {}, sdk = 'ok', einrichten = true, hakenWirft = 
     await s.vor(1);  // das Double meldet sich mit setTimeout bereit
   };
   s.zahlen = async () => { s.zahlknopf().click(); await ruhe(); };
-  if (einrichten) s.drin.einrichten({ api: API, ereignis });
+  if (einrichten) s.drin.einrichten({ api: API, ereignis, kontakt });
   return s;
 }
