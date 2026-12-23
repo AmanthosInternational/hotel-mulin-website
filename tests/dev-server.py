@@ -73,7 +73,7 @@ zahlung: 'drin', und die vier Routen /api/zahlung/start|zahlen|details|stand ant
     drin=pruefung           zahlen bleibt offen, die dritte Abfrage von stand ist gebucht
     drin=aus | betrag       start lehnt mit 409 und diesem Grund ab
     drin=stumm              start antwortet erst nach 12 Sekunden
-  Der Modus gilt nach der Rueckkehr von der Bank weiter. js/zahlung-drin.js holt das Drop-in
+  Der Modus gilt nach der Rueckkehr von der Bank weiter, ein Vorgang behaelt seinen. js/zahlung-drin.js holt das Drop-in
   von gleicher Origin, dort liegt tests/zahlung-drin-adyen-double.js (nur im Speicher
   umgeschrieben, samt Pruefsummen). GET /__mock/log traegt unter zahlungen die Aufrufe der
   vier Routen, ohne Gastangaben und von den Zahlungsdaten nur die Schluessel.
@@ -356,10 +356,9 @@ def drin_ausgang(ergebnis):
 
 def drin_antwort(weg, body, origin):
     # (Status, Antwort) nach K2; ein unberuehrter Vorgang heisst bei stand abgelehnt.
-    if not STATE["drin"]:
-        return 404, {}
+    # Ein begonnener Vorgang behaelt seinen Modus, auch wenn die Seite ohne drin neu geladen wird.
     if weg == "start":
-        return drin_start(body)
+        return drin_start(body) if STATE["drin"] else (404, {})
     v = DRIN_VORGAENGE.get(body.get("vorgang"))
     if v is None:
         return 404, {"error": "vorgang"}
