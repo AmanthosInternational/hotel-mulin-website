@@ -245,7 +245,7 @@
     "promo_apply": "Apply",
     "confirm_reservation": "Confirm Reservation",
     "pay_continue": "Continue to payment",
-    "pay_hint": "You pay the full amount by card now. Without payment the reservation expires after {frist} minutes.",
+    "pay_hint": "You pay the full amount by card or Twint now. Without payment the reservation expires after {frist} minutes.",
     "pay_hint_free_until": "Free cancellation until {datum}.",
     "pay_hint_language": "The payment page opens in your browser's language, you can change it there.",
     "terms_note": "Our terms and conditions apply.",

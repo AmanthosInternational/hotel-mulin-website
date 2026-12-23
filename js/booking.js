@@ -2050,7 +2050,7 @@ function payHintText() {
   var b = getPriceBreakdown();
   if (!b || b.totalCents <= 0) return '';
   var frist = (window.amZahlung && window.amZahlung.FRIST_MIN) || 90;
-  var text = tFallback('booking.pay_hint', 'Sie bezahlen jetzt den vollen Betrag per Karte. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.').replace('{frist}', String(frist));
+  var text = tFallback('booking.pay_hint', 'Sie bezahlen jetzt den vollen Betrag per Karte oder Twint. Ohne Zahlung verfällt die Reservierung nach {frist} Minuten.').replace('{frist}', String(frist));
   var fee = selectedOffer.cancellationFee || {};
   var due = selectedOffer.category !== 'Non-Refundable' && fee.dueDateTime ? formatPolicyDate(fee.dueDateTime) : '';
   if (due) text += ' ' + tFallback('booking.pay_hint_free_until', 'Kostenlose Stornierung bis {datum}.').replace('{datum}', due);
