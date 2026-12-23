@@ -61,15 +61,35 @@ oder ueber /__mock; ohne Angabe ist der Dienst aus und alles wie zuvor:
     antwort=409-gast  POST /api/bookings lehnt mit einem Fehler zum Gaestecode ab
 - js/gast-seite.js: API_BASE auf gleiche Origin. Der Code der Antwort entsteht zur Laufzeit
   aus dem Alphabet der Fixture; im Protokoll steht gastcode nur als '<redacted>'.
+
+Erweiterung aus Segment 4 des Bauplans mulin-zahlung-eingebettet (K2, K7): Zahlung in der
+Seite, ohne Adyen, ohne echte Zahlung. drin=<modus> am Seitenaufruf von / oder /sofortbuchung;
+ohne Angabe ist der Weg aus und alles wie zuvor. Mit drin traegt GET /api/offers zuoberst
+zahlung: 'drin', und die vier Routen /api/zahlung/start|zahlen|details|stand antworten:
+    drin=ok                 zahlen bucht sofort
+    drin=aktion             zahlen schickt auf eine Bankseite des Harness, von dort zurueck
+                            auf die Seite mit ?zahlung=<vorgang>&redirectResult=...
+    drin=abgelehnt | nicht_verfuegbar | klaerung   dieses Ergebnis aus zahlen
+    drin=pruefung           zahlen bleibt offen, die dritte Abfrage von stand ist gebucht
+    drin=aus | betrag       start lehnt mit 409 und diesem Grund ab
+    drin=stumm              start antwortet erst nach 12 Sekunden
+  Der Modus gilt nach der Rueckkehr von der Bank weiter. js/zahlung-drin.js holt das Drop-in
+  von gleicher Origin, dort liegt tests/zahlung-drin-adyen-double.js (nur im Speicher
+  umgeschrieben, samt Pruefsummen). GET /__mock/log traegt unter zahlungen die Aufrufe der
+  vier Routen, ohne Gastangaben und von den Zahlungsdaten nur die Schluessel.
 """
+import base64
 import datetime
+import hashlib
 import json
 import re
 import sys
 import threading
+import time
+import uuid
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import quote, urlparse, parse_qs
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = ROOT / "tests" / "fixtures" / "offers-mubrig.json"
@@ -82,9 +102,11 @@ FIXTURE_GAST = ROOT / "tests" / "fixtures" / "gast-api.json"
 SOFORT_HTML = ROOT / "sofortbuchung.html"
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
 STATE = {"fixture": "full", "antwort": "standard", "kern": "", "buchen": "", "angebote": "",
-         "zahlung": "offen", "dienst": "", "urteil": "ok", "gast": ""}
+         "zahlung": "offen", "dienst": "", "urteil": "ok", "gast": "", "drin": ""}
 GAST_MODI = ("dienst", "urteil", "gast")
 LOG = []
+DRIN_LOG = []
+DRIN_VORGAENGE = {}
 LOCK = threading.Lock()
 
 STUB = """<script>
@@ -158,6 +180,15 @@ DOUBLES = {"sofort-kern": ("kern", "sofort-kern-double.js"),
            "sofort-buchen": ("buchen", "sofort-buchen-double.js")}
 SOFORT_JS = re.compile(r"^/js/(sofort-[a-z0-9-]+)\.js$")
 
+DRIN_MODI = ("ok", "aktion", "abgelehnt", "nicht_verfuegbar", "klaerung", "pruefung", "aus", "betrag", "stumm")
+DRIN_DOUBLE = ROOT / "tests" / "zahlung-drin-adyen-double.js"
+DRIN_STIL = ".double-zahlen{width:100%;min-height:48px;font:inherit}\n"
+DRIN_SDK = re.compile(r"^/checkoutshopper/sdk/[0-9.]+/adyen\.(js|css)$")
+DRIN_SEITEN = {"start": "/", "sofort": "/sofortbuchung"}
+DRIN_DATEN = {"paymentMethod", "browserInfo", "riskData", "origin"}
+DRIN_STUMM_S = 12
+UUID4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+
 
 def index_html():
     html = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -217,6 +248,10 @@ def seite(query, antwort):
     stand = query.get("zahlung", [""])[0]
     if stand in ZAHLUNG:
         STATE["zahlung"] = stand
+    # Zurueck von der Bankseite traegt die Adresse den Vorgang, nicht den Modus: der bleibt.
+    if not UUID4.match(stand):
+        drin = query.get("drin", [""])[0]
+        STATE["drin"] = drin if drin in DRIN_MODI else ""
     STATE["dienst"] = query.get("dienst", [""])[0]
     STATE["urteil"] = query.get("urteil", ["ok"])[0]
     STATE["gast"] = query.get("gast", [""])[0]
@@ -284,13 +319,102 @@ def offers(query):
         data["offers"] = []
     if STATE["dienst"] == "an":
         gast_angebote(data, query)
+    if STATE["drin"]:
+        data["zahlung"] = "drin"
     return data
+
+
+def drin_js():
+    # Adyen-Host auf gleiche Origin, Pruefsummen auf die des Doubles: der Browser prueft sie wirklich.
+    js = (ROOT / "js" / "zahlung-drin.js").read_text(encoding="utf-8")
+    js = js.replace("https://checkoutshopper-{umgebung}.cdn.adyen.com/", "/")
+    for name, inhalt in (("SRI_JS", DRIN_DOUBLE.read_bytes()), ("SRI_CSS", DRIN_STIL.encode("utf-8"))):
+        summe = base64.b64encode(hashlib.sha384(inhalt).digest()).decode("ascii")
+        js = re.sub(r"var %s = '[^']*';" % name, lambda _: "var %s = 'sha384-%s';" % (name, summe), js)
+    return js
+
+
+def drin_start(body):
+    anzeige = body.get("anzeige")
+    upsells = body.get("upsells", [])
+    if (not UUID4.match(str(body.get("sitzung"))) or body.get("seite") not in DRIN_SEITEN
+            or type(anzeige) is not int or not isinstance(body.get("booker"), dict)
+            or not isinstance(upsells, list) or not all(isinstance(u, str) for u in upsells)):
+        return 400, {"error": "form"}
+    if STATE["drin"] in ("aus", "betrag"):
+        return 409, {"grund": STATE["drin"]}
+    vorgang = str(uuid.uuid4())
+    DRIN_VORGAENGE[vorgang] = {"sitzung": body["sitzung"], "seite": body["seite"], "modus": STATE["drin"],
+                               "ergebnis": "abgelehnt", "versuche": 0, "gefragt": 0}
+    return 200, {"vorgang": vorgang, "betrag": anzeige, "waehrung": "CHF", "umgebung": "test", "clientKey": "test_HARNESS",
+                 "methoden": {"paymentMethods": [{"type": "scheme", "name": "Karte"}]}}
+
+
+def drin_ausgang(ergebnis):
+    return 200, dict({"ergebnis": ergebnis}, **({"buchung": "TEST-0001"} if ergebnis == "gebucht" else {}))
+
+
+def drin_antwort(weg, body, origin):
+    # (Status, Antwort) nach K2; ein unberuehrter Vorgang heisst bei stand abgelehnt.
+    if not STATE["drin"]:
+        return 404, {}
+    if weg == "start":
+        return drin_start(body)
+    v = DRIN_VORGAENGE.get(body.get("vorgang"))
+    if v is None:
+        return 404, {"error": "vorgang"}
+    if weg == "zahlen":
+        daten = body.get("daten")
+        if not isinstance(daten, dict) or "paymentMethod" not in daten or set(daten) - DRIN_DATEN:
+            return 400, {"error": "form"}
+        if body.get("sitzung") != v["sitzung"]:
+            return 403, {"error": "sitzung"}
+        v["versuche"] += 1
+        v["ergebnis"] = "gebucht" if v["modus"] in ("ok", "stumm") else v["modus"]
+        if v["ergebnis"] == "aktion":
+            return 200, {"ergebnis": "aktion", "action": {
+                "type": "redirect", "method": "GET", "paymentMethodType": "scheme",
+                "url": origin + "/__mock/bank?vorgang=" + body["vorgang"]}}
+    elif weg == "details":
+        ergebnis = (body.get("details") or {}).get("redirectResult")
+        if not ergebnis:
+            return 400, {"error": "form"}
+        if v["ergebnis"] == "aktion":
+            v["ergebnis"] = "gebucht" if ergebnis == "HARNESS+ok" else "abgelehnt"
+    elif v["ergebnis"] == "pruefung":
+        v["gefragt"] += 1
+        if v["gefragt"] >= 3:
+            v["ergebnis"] = "gebucht"
+    return drin_ausgang(v["ergebnis"])
+
+
+def drin_bank(query):
+    vorgang = query.get("vorgang", [""])[0]
+    v = DRIN_VORGAENGE.get(vorgang)
+    if v is None:
+        return None
+    ziel = DRIN_SEITEN[v["seite"]] + "?zahlung=" + vorgang + "&redirectResult="
+    knoepfe = "".join('<p><a id="%s" href="%s">%s</a></p>' % (name, ziel + quote(wert, safe=""), text)
+                      for name, wert, text in (("ja", "HARNESS+ok", "Freigeben"), ("nein", "HARNESS+nein", "Ablehnen")))
+    return "<!doctype html><meta charset=utf-8><title>Bank (Harness)</title><h1>Bank (Harness)</h1>" + knoepfe
+
+
+def drin_protokoll(body):
+    # Gast und Zahlungsdaten nur als Schluessel.
+    body = ohne_gast(body)
+    if isinstance(body, dict):
+        for name in ("daten", "details"):
+            if isinstance(body.get(name), dict):
+                body[name] = sorted(body[name])
+        if body.get("comment"):
+            body["comment"] = "<redacted>"
+    return body
 
 
 def zustand():
     with LOCK:
-        n = len(LOG)
-    return dict(STATE, protokoll=n, antworten=sorted(ANTWORTEN))
+        n, z = len(LOG), len(DRIN_LOG)
+    return dict(STATE, protokoll=n, zahlungen=z, antworten=sorted(ANTWORTEN))
 
 
 def ohne_gast(body):
@@ -327,6 +451,21 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_body(f"{pfad} fehlt im Repo (Harness, Bauplan mulin-sofortbuchung)\n",
                        "text/plain; charset=utf-8", 404)
 
+    def zahlung_drin(self, weg, raw):
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            body = None
+        if weg not in ("start", "zahlen", "details", "stand") or not isinstance(body, dict):
+            return self.send_json({}, 404 if isinstance(body, dict) else 400)
+        if weg == "start" and STATE["drin"] == "stumm":
+            time.sleep(DRIN_STUMM_S)
+        with LOCK:
+            status, antwort = drin_antwort(weg, body, "http://" + (self.headers.get("Host") or "localhost"))
+            DRIN_LOG.append({"nr": len(DRIN_LOG) + 1, "weg": weg, "status": status,
+                             "ergebnis": antwort.get("ergebnis") or antwort.get("grund") or "", "body": drin_protokoll(body)})
+        self.send_json(antwort, status)
+
     def do_GET(self):
         parsed = urlparse(self.path)
         query = parse_qs(parsed.query)
@@ -360,11 +499,21 @@ class Handler(SimpleHTTPRequestHandler):
             if query.get("reset", [""])[0] == "1":
                 with LOCK:
                     del LOG[:]
+                    del DRIN_LOG[:]
             return self.send_json(zustand())
         if parsed.path == "/__mock/log":
             with LOCK:
-                eintraege = list(LOG)
-            return self.send_json({"count": len(eintraege), "bookings": eintraege})
+                eintraege, zahlungen = list(LOG), list(DRIN_LOG)
+            return self.send_json({"count": len(eintraege), "bookings": eintraege, "zahlungen": zahlungen})
+        if parsed.path == "/__mock/bank":
+            html = drin_bank(query)
+            return self.send_body(html or "Vorgang unbekannt\n", "text/html; charset=utf-8", 200 if html else 404)
+        if parsed.path == "/js/zahlung-drin.js":
+            return self.send_body(drin_js(), "text/javascript")
+        if DRIN_SDK.match(parsed.path):
+            if parsed.path.endswith(".css"):
+                return self.send_body(DRIN_STIL, "text/css")
+            return self.send_body(DRIN_DOUBLE.read_bytes(), "text/javascript")
         if parsed.path == "/js/booking.js":
             return self.send_body(booking_js(), "text/javascript")
         treffer = SOFORT_JS.match(parsed.path)
@@ -386,6 +535,8 @@ class Handler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/cancel-booking":
             bezahlt = STATE["zahlung"] == "bezahlt"
             return self.send_json({"cancelled": not bezahlt, "reason": "paid" if bezahlt else ""})
+        if parsed.path.startswith("/api/zahlung/"):
+            return self.zahlung_drin(parsed.path[len("/api/zahlung/"):], raw)
         if parsed.path in gast_api()["routen"]:
             status, antwort = gast_antwort(parsed.path)
             if status is None:
