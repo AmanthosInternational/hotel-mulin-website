@@ -68,7 +68,11 @@ ohne Angabe ist der Weg aus und alles wie zuvor. Mit drin traegt GET /api/offers
 zahlung: 'drin', und die vier Routen /api/zahlung/start|zahlen|details|stand antworten:
     drin=ok                 zahlen bucht sofort
     drin=aktion             zahlen schickt auf eine Bankseite des Harness, von dort zurueck
-                            auf die Seite mit ?zahlung=<vorgang>&redirectResult=...
+                            auf die Seite mit ?zahlung=<vorgang>&redirectResult=...; der Weg
+                            "ohne Ergebnis" laesst redirectResult weg. Bis dahin sagt stand
+                            pruefung mit bank: true, mit abbrechen: true und der Sitzung abgelehnt
+    drin=bank_doch          wie aktion, beim Abbruch ist die Zahlung doch durch: gebucht
+    drin=bank_klemmt        wie aktion, der erste Abbruch endet mit 429, erst der zweite gelingt
     drin=abgelehnt | nicht_verfuegbar | klaerung   dieses Ergebnis aus zahlen
     drin=pruefung           zahlen bleibt offen, die dritte Abfrage von stand ist gebucht
     drin=aus | betrag       start lehnt mit 409 und diesem Grund ab
@@ -180,7 +184,8 @@ DOUBLES = {"sofort-kern": ("kern", "sofort-kern-double.js"),
            "sofort-buchen": ("buchen", "sofort-buchen-double.js")}
 SOFORT_JS = re.compile(r"^/js/(sofort-[a-z0-9-]+)\.js$")
 
-DRIN_MODI = ("ok", "aktion", "abgelehnt", "nicht_verfuegbar", "klaerung", "pruefung", "aus", "betrag", "stumm")
+DRIN_MODI = ("ok", "aktion", "abgelehnt", "nicht_verfuegbar", "klaerung", "pruefung", "aus", "betrag", "stumm",
+             "bank_doch", "bank_klemmt")
 DRIN_DOUBLE = ROOT / "tests" / "zahlung-drin-adyen-double.js"
 DRIN_STIL = ".double-zahlen{width:100%;min-height:48px;font:inherit}\n"
 DRIN_SDK = re.compile(r"^/checkoutshopper/sdk/[0-9.]+/adyen\.(js|css)$")
@@ -345,9 +350,9 @@ def drin_start(body):
         return 409, {"grund": STATE["drin"]}
     vorgang = str(uuid.uuid4())
     DRIN_VORGAENGE[vorgang] = {"sitzung": body["sitzung"], "seite": body["seite"], "modus": STATE["drin"],
-                               "ergebnis": "abgelehnt", "versuche": 0, "gefragt": 0}
+                               "ergebnis": "abgelehnt", "versuche": 0, "gefragt": 0, "abbrueche": 0}
     return 200, {"vorgang": vorgang, "betrag": anzeige, "waehrung": "CHF", "umgebung": "test", "clientKey": "test_HARNESS",
-                 "methoden": {"paymentMethods": [{"type": "scheme", "name": "Karte"}]}}
+                 "methoden": {"paymentMethods": [{"type": "scheme", "name": "Cards"}]}}
 
 
 def drin_ausgang(ergebnis):
@@ -369,7 +374,7 @@ def drin_antwort(weg, body, origin):
         if body.get("sitzung") != v["sitzung"]:
             return 403, {"error": "sitzung"}
         v["versuche"] += 1
-        v["ergebnis"] = "gebucht" if v["modus"] in ("ok", "stumm") else v["modus"]
+        v["ergebnis"] = "gebucht" if v["modus"] in ("ok", "stumm") else "aktion" if v["modus"].startswith("bank_") else v["modus"]
         if v["ergebnis"] == "aktion":
             return 200, {"ergebnis": "aktion", "action": {
                 "type": "redirect", "method": "GET", "paymentMethodType": "scheme",
@@ -380,6 +385,14 @@ def drin_antwort(weg, body, origin):
             return 400, {"error": "form"}
         if v["ergebnis"] == "aktion":
             v["ergebnis"] = "gebucht" if ergebnis == "HARNESS+ok" else "abgelehnt"
+    elif v["ergebnis"] == "aktion":  # liegt bei der Bank
+        if body.get("abbrechen") is True and body.get("sitzung") == v["sitzung"]:
+            v["abbrueche"] += 1
+            if v["modus"] == "bank_klemmt" and v["abbrueche"] == 1:
+                return 429, {"error": "limit"}
+            v["ergebnis"] = "gebucht" if v["modus"] == "bank_doch" else "abgelehnt"
+        else:
+            return 200, {"ergebnis": "pruefung", "bank": True}
     elif v["ergebnis"] == "pruefung":
         v["gefragt"] += 1
         if v["gefragt"] >= 3:
@@ -395,6 +408,7 @@ def drin_bank(query):
     ziel = DRIN_SEITEN[v["seite"]] + "?zahlung=" + vorgang + "&redirectResult="
     knoepfe = "".join('<p><a id="%s" href="%s">%s</a></p>' % (name, ziel + quote(wert, safe=""), text)
                       for name, wert, text in (("ja", "HARNESS+ok", "Freigeben"), ("nein", "HARNESS+nein", "Ablehnen")))
+    knoepfe += '<p><a id="ohne" href="%s">Zurueck ohne Ergebnis</a></p>' % ziel.split("&")[0]
     return "<!doctype html><meta charset=utf-8><title>Bank (Harness)</title><h1>Bank (Harness)</h1>" + knoepfe
 
 

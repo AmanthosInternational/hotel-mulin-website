@@ -221,6 +221,31 @@ for (const [name, { oeffnen }] of Object.entries(SEITEN)) {
   });
 }
 
+// Bei der Rueckkehr von der Bank gibt es noch kein Formular, das zaehlen koennte: der Haken der Seite zaehlt.
+test('sofort: sofort_gebucht genau einmal, im Dialog, nach der Rueckkehr von der Bank und beim naechsten Besuch', async () => {
+  const gezaehlt = (s) => s.plausible.filter((e) => e[0] === 'sofort_gebucht').map((e) => e[1]);
+  const { oeffnen } = SEITEN.sofort;
+  const imDialog = await oeffnen({ zahlung: 'drin' });
+  await imDialog.absenden();
+  await imDialog.zahlen();
+  assert.deepEqual([imDialog.sicht, gezaehlt(imDialog).length, gezaehlt(imDialog)[0].angebot], ['gebucht', 1, ANGEBOT.id]);
+
+  const lager = lagerMit();
+  const zurueck = await oeffnen({ lager, suche: `?zahlung=${VORGANG}&redirectResult=abc` });
+  await zurueck.fertig();
+  assert.deepEqual([zurueck.sicht, gezaehlt(zurueck).length, zurueck.anzahl('booking_confirmed')], ['gebucht', 1, 1]);
+  await zurueck.zurueckAusSpeicher();
+  await zurueck.fertig();
+  const nochmals = await oeffnen({ lager, suche: `?zahlung=${VORGANG}` });
+  await nochmals.fertig();
+  assert.deepEqual([nochmals.sicht, gezaehlt(zurueck).length, gezaehlt(nochmals).length], ['gebucht', 1, 0]);
+
+  const abgelehnt = await oeffnen({ lager: lagerMit(), suche: `?zahlung=${VORGANG}&redirectResult=abc`, routen: { details: ok({ ergebnis: 'abgelehnt' }) } });
+  await abgelehnt.fertig();
+  assert.deepEqual(gezaehlt(abgelehnt), []);
+  assert.deepEqual(gezaehlt(await oeffnen({})), []);
+});
+
 test('start: eine Buchung aus einem frueheren Besuch laesst die vorausgewaehlte Suche stehen', async () => {
   // Die Angebote stehen schon, wenn die Buchung bestaetigt wird: erst die zweite Abfrage sagt gebucht.
   const s = await SEITEN.start.oeffnen({ zahlung: 'drin', lager: lagerMit(), routen: { stand: (body, nr) => (nr < 2 ? ok({ ergebnis: 'pruefung' }) : gebucht) } });
