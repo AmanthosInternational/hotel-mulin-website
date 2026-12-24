@@ -222,6 +222,29 @@ test('start: gibt es die Rate nicht mehr, dasselbe Zimmer mit denselben Bedingun
   assert.deepEqual([t.offen(), t.felder()], [false, WERTE]);
 });
 
+test('start: der Sprung zur Zimmerliste holt den Gast nicht vom Formular weg, eine neue Suche springt wie bisher', async () => {
+  const erste = await SEITEN.start.oeffnen({ suche: SUCHE });
+  await erste.absenden(WERTE);
+  const s = await SEITEN.start.oeffnen({ ...weiter(erste), art: 'reload', suche: '' });
+  let spruenge = 0;
+  s.doc.getElementById('booking').scrollIntoView = () => { spruenge += 1; };
+  await s.vor(500);
+  assert.deepEqual([s.felder(), spruenge], [WERTE, 0]);
+  s.doc.getElementById('bookingSearchBtn').click();
+  await s.vor(500);
+  assert.equal(spruenge, 1);
+});
+
+for (const [name, { oeffnen, suche }] of Object.entries(SEITEN)) {
+  test(`${name}: zwei Tabs: hat der andere die Zahlung abgebrochen, bleiben die Angaben bei der Rueckkehr von der Bank`, async () => {
+    const erste = await oeffnen({ suche, routen: { zahlen: aktion } });
+    await erste.absenden(WERTE);
+    await erste.zahlen();
+    const s = await oeffnen({ ...weiter(erste), lager: lagerMit({ vorgang: '' }), suche: RUECKKEHR, routen: { details: abgelehnt } });
+    assert.deepEqual([s.sicht, !!s.knopfDrin('wieder'), !!s.gemerkteAngaben()], ['abgelehnt', true, true]);
+  });
+}
+
 test('sofort: derselbe Tag, nicht der vorgewaehlte; belegt bleibt belegt', async () => {
   const erste = await SEITEN.sofort.oeffnen({ suche: '' });
   await erste.absenden(WERTE);

@@ -55,7 +55,7 @@ function sucheUmgebung() {
   const gerendert = [];
   const el = () => ({ style: {}, innerHTML: '', scrollIntoView() {}, appendChild() {}, querySelector: () => null });
   const ctx = {
-    API_BASE: '', searchParams: {}, selectedOffer: null, gastAnfrage: 0, gastDienst: false, deepLink: null,
+    API_BASE: '', searchParams: {}, selectedOffer: null, gastAnfrage: 0, gastDienst: false, deepLink: null, wieder: null,
     bookingSection: el(), offersGrid: el(), offersLoading: el(), guestForm: el(), bookingStatus: el(),
     gastVergessen() {}, showSkeletonCards() {}, setTimeout() {}, gtmPush() {}, traegtGast: () => false,
     normalizeOffer: (o) => o, soldOutMicrodata: () => '', schrittMerken() {}, console: { error() {} },
