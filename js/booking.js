@@ -1465,6 +1465,7 @@ function fetchOffers() {
   if (offersLaeuft(searchParams)) return;
   if (offersLauf.ctrl) { try { offersLauf.ctrl.abort(); } catch (e) { /* alt */ } }
   var nr = ++offersLauf.nr;
+  var wiederholt = !!wieder;
   offersLauf.query = query;
   offersLauf.ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
   var fertig = function () {
@@ -1485,6 +1486,7 @@ function fetchOffers() {
   showSkeletonCards();
 
   setTimeout(function () {
+    if (wiederholt && selectedOffer) return;  // die Angaben stehen schon wieder da, dort bleibt der Gast
     bookingSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, 100);
 

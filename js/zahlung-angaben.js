@@ -20,6 +20,8 @@
 var SCHLUESSEL = 'amZahlungAngaben.v1';
 var VORGANG = 'amZahlungDrin.v1';  // Speicher von js/zahlung-drin.js, hier nur gelesen
 var HALTBAR_MS = 3600000;
+// Beim Laden gelesen: js/zahlung-drin.js raeumt die Adresse nach der Rueckkehr von der Bank auf.
+var VON_DER_BANK = /[?&]zahlung=/.test(window.location.search);
 
 function jetzt() { return new Date().getTime(); }
 function objekt(x) { return !!x && typeof x === 'object'; }
@@ -59,7 +61,7 @@ function wiederDa() {
 
 function holen(seite) {
   var z = lesen();
-  if (!z || !frei() || /[?&]zahlung=/.test(window.location.search)) return null;
+  if (!z || !frei() || VON_DER_BANK) return null;
   if (!wiederDa()) vergessen();  // neu aufgerufen, nicht zurueckgekommen: der Gast beginnt von vorn
   if (!wiederDa() || z.seite !== seite) return null;
   return { auswahl: z.auswahl, gast: z.gast };
