@@ -164,6 +164,8 @@ function zeige(teile, angebot, anreise, abreise, knopf, daten) {
 function wiederholen(karten) {
   try { wieder = window.amZahlungAngaben.holen('sofort'); } catch (e) { wieder = null; }
   wieder = wieder && wieder.auswahl;
+  // Sonst stellt der Browser nach den Bildern die alte Stelle wieder her: nach der Bank der Anfang.
+  try { window.history.scrollRestoration = wieder ? 'manual' : 'auto'; } catch (e) { /* nur Komfort */ }
   for (var i = 0; wieder && i < karten.length; i++) {
     var nr = karten[i].angebot.id === wieder.angebot ? karten[i].tage.indexOf(wieder.tag) : -1;
     if (nr >= 0) { karten[i].teile.knoepfe[nr].click(); return; }

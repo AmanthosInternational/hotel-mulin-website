@@ -245,6 +245,14 @@ for (const [name, { oeffnen, suche }] of Object.entries(SEITEN)) {
   });
 }
 
+test('sofort: nur mit wiederhergestellten Angaben bestimmt die Seite die Stelle, sonst der Browser', async () => {
+  const erste = await SEITEN.sofort.oeffnen({ suche: '' });
+  assert.equal(erste.fenster.history.scrollRestoration, 'auto');
+  await erste.absenden(WERTE);
+  const s = await SEITEN.sofort.oeffnen({ ...weiter(erste), art: 'reload', suche: '' });
+  assert.equal(s.fenster.history.scrollRestoration, 'manual');
+});
+
 test('sofort: derselbe Tag, nicht der vorgewaehlte; belegt bleibt belegt', async () => {
   const erste = await SEITEN.sofort.oeffnen({ suche: '' });
   await erste.absenden(WERTE);
