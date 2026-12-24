@@ -94,6 +94,10 @@ var FELDER = [
 
 // Lande-Adresse, beim Laden gemerkt: daraus kommen bookingSource, campaign, kampagne.
 var LANDE_SUCHE = String((window.location && window.location.search) || '');
+// Nach Ablehnung, Zurueck oder Neuladen: Auswahl und Angaben der letzten Zahlung in der Seite.
+var wieder = null;
+try { wieder = window.amZahlungAngaben.holen('sofort'); } catch (e) { /* ohne die Datei beginnt der Gast neu */ }
+if (wieder && wieder.auswahl.suche) { LANDE_SUCHE = '?' + wieder.auswahl.suche; }
 
 function el(tag, klasse, text) {
   var e = document.createElement(tag);
@@ -224,6 +228,7 @@ function oeffnen(behaelter, auswahl) {
     input.setAttribute('autocomplete', f.auto);
     if (f.pflicht) { input.setAttribute('required', ''); }
     if (alt && alt.f[f.name]) { input.value = alt.f[f.name].value || ''; }
+    else if (wieder && typeof wieder.gast[f.name] === 'string') { input.value = wieder.gast[f.name]; }
     input.addEventListener('focus', fokus);
     label.appendChild(input);
     var meldung = el('span', 'sofort-buchen-feldfehler');
@@ -360,6 +365,10 @@ function oeffnen(behaelter, auswahl) {
     metaEreignis('begin_checkout', { total_price: preis.gesamt, currency: 'CHF' });
     zaehle('sofort_absenden', id, rate);
     if (!zahlungDrin(auswahl)) { return buchen(body); }
+    try {
+      window.amZahlungAngaben.merken('sofort', { angebot: id, tag: auswahl.anreise, rate: auswahl.offer.ratePlanId,
+        suche: window.amZahlungAngaben.kampagne(LANDE_SUCHE) }, gast);
+    } catch (e) { /* ohne Merken zahlen */ }
     // Der Server vergleicht die gezeigte Summe mit seiner eigenen. buchen kommt hoechstens
     // einmal und nur, solange kein Zahlversuch hinausging.
     window.amZahlungDrin.starten({ behaelter: document.body, body: body, anzeige: Math.round(preis.gesamt * 100),

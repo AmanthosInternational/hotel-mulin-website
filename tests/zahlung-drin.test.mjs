@@ -26,8 +26,10 @@ async function inAnsicht(name, sprache = 'de') {
 
 // 500 statt 450 Zeilen seit der Nachbesserung vom 24.12.2026: der Abbruch einer Zahlung bei der Bank
 // (zwei Ansichten, eine Anfrage) gehoert in dasselbe Modul, weil er dessen Vorgang und Sitzung aendert.
-test('Modul: ES5, eine IIFE, hoechstens 500 Zeilen, kein innerHTML, nur der eine Speicherschluessel', () => {
-  assert.ok(code.trimEnd().split('\n').length <= 500);
+// 520 seit K-4533: sofort ein Text nach "Bezahlen" und der Weg zurueck zum ausgefuellten Formular; die
+// Angaben selbst liegen in js/zahlung-angaben.js, nicht hier.
+test('Modul: ES5, eine IIFE, hoechstens 520 Zeilen, kein innerHTML, nur der eine Speicherschluessel', () => {
+  assert.ok(code.trimEnd().split('\n').length <= 520);
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\b|console\.|=>|`\$|\b(let|const|await) |\bclass \w|\basync function/.exec(code), null);
   assert.equal(/sessionStorage|document\.cookie|\u2014|\u00df/.exec(code), null);
   assert.deepEqual([...new Set(code.match(/am[A-Z]\w+\.v\d/g))], ['amZahlungDrin.v1']);

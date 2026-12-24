@@ -28,6 +28,8 @@ var DEEPLINK_LANGS = ['de', 'en'];
 var CHECKIN_TIME = 'T15:00:00';
 var CHECKOUT_TIME = 'T11:00:00';
 var deepLink = null;
+var wieder = null;            // Auswahl und Angaben der letzten Zahlung (js/zahlung-angaben.js)
+var lande = window.location.search;  // Adresse, aus der Suche und Kampagne kommen
 // Zustaende aus dem Stresstest 17.12. (Befunde 7, 8, 9); hier oben, weil ein Deep Link
 // die Suche schon waehrend des Ladens startet.
 var offersLauf = { query: '', nr: 0, ctrl: null };
@@ -1272,7 +1274,11 @@ function syncGuestCounts() {
 function applyDeepLink() {
   try {
     if (!window.amDeepLink || typeof window.amDeepLink.parse !== 'function') return;
-    deepLink = window.amDeepLink.parse(window.location.search, deepLinkConfig());
+    // Nach Ablehnung, Zurueck oder Neuladen laeuft die Auswahl der letzten Zahlung wie ein
+    // Direktlink: frische Angebote und Preise, danach stehen die Angaben wieder im Formular.
+    try { wieder = window.amZahlungAngaben.holen('start'); } catch (e) { wieder = null; }
+    if (wieder && wieder.auswahl.suche) lande = String(wieder.auswahl.suche); else wieder = null;
+    deepLink = window.amDeepLink.parse(lande, deepLinkConfig());
     var s = deepLink.search;
     // Ungueltige Daten: stille Rueckkehr zur normalen Startseite, keine Autosuche,
     // kein Dialog, keine Meldung.
@@ -1289,7 +1295,7 @@ function applyDeepLink() {
     searchBtn.click();
     var applied = { step: 'deeplink' };
     if (deepLink.source) applied.source = deepLink.source;
-    gtmPush('deeplink_applied', applied);
+    if (!wieder) gtmPush('deeplink_applied', applied);
   } catch (e) { /* Ein Deep Link darf die Seite nie brechen */ }
 }
 
@@ -1327,6 +1333,46 @@ function findPreselectIndex(pre) {
   return -1;
 }
 
+// Der Gaestepreis hat eine eigene Rate und kommt erst mit dem Code: bis dahin dasselbe Zimmer
+// mit denselben Bedingungen.
+function gleichesZimmer(a) {
+  for (var i = 0; i < currentOffers.length; i++) {
+    if (currentOffers[i].unitGroupId === a.zimmer && currentOffers[i].category === a.art) return i;
+  }
+  return -1;
+}
+
+var GAST_FELDER = ['guest-first', 'guest-last', 'guest-email', 'guest-phone'];
+
+function angabenMerken(gast) {
+  try {
+    var felder = {}, code = appliedPromo ? appliedPromo.code : (selectedOffer.gast === true ? gastGemerkt() : null);
+    GAST_FELDER.forEach(function (id, i) { felder[id] = gast[i]; });
+    var suche = ['arrival', 'departure', 'adults', 'children'].map(function (k) { return k + '=' + encodeURIComponent(searchParams[k]); });
+    suche.push('room=' + encodeURIComponent(selectedOffer.unitGroupId), 'rate=' + encodeURIComponent(selectedOffer.ratePlanId));
+    window.amZahlungAngaben.merken('start', {
+      suche: '?' + suche.concat(window.amZahlungAngaben.kampagne(lande) || []).join('&'),
+      zimmer: selectedOffer.unitGroupId, art: selectedOffer.category, extras: Object.keys(selectedUpsells), code: code || ''
+    }, felder);
+  } catch (e) { /* ohne Merken zahlen */ }
+}
+
+// Einmal je Seitenaufruf. Das Kaestchen zum Newsletter bleibt leer, der Code wird neu geprueft.
+function angabenEinsetzen() {
+  var a = wieder.auswahl, gast = wieder.gast;
+  wieder = null;
+  GAST_FELDER.forEach(function (id) {
+    var feld = document.getElementById(id);
+    if (feld && typeof gast[id] === 'string') feld.value = gast[id];
+  });
+  if (!selectedOffer) return;
+  UPSELL_ITEMS.forEach(function (u) { if ((a.extras || []).indexOf(u.id) >= 0) selectedUpsells[u.id] = u; });
+  renderUpsells();
+  updatePriceDisplay();
+  if (a.code && promoInput) { promoInput.value = a.code; applyPromoCode(); }
+  schrittZeigen(guestForm.querySelector('.form-grid') || guestForm);
+}
+
 function cheapestGross() {
   var best = null;
   for (var i = 0; i < currentOffers.length; i++) {
@@ -1359,11 +1405,13 @@ function applyDeepLinkToOffers() {
   try {
     if (deepLink.preselect && !deepLinkPreselected) {
       var idx = findPreselectIndex(deepLink.preselect);
+      if (idx < 0 && wieder) idx = gleichesZimmer(wieder.auswahl);
       if (idx >= 0) {
         deepLinkPreselected = true;
         deepLinkOfferIndex = idx;
         selectOffer(idx, true);
       }
+      if (wieder) angabenEinsetzen();
     } else if (deepLinkOfferIndex >= 0) {
       // Der Sprachwechsel rendert die Liste neu und wirft die Markierung weg;
       // die Auswahl selbst bleibt bestehen, also nur die Klasse nachziehen.
@@ -2260,6 +2308,7 @@ if (confirmBtn) {
     // gezeigte Summe mit seiner eigenen. buchen() kommt hoechstens einmal und nur, solange
     // kein Zahlversuch hinausging.
     drinGestartet = true;
+    angabenMerken([firstName, lastName, email, phone]);
     window.amZahlungDrin.starten({
       behaelter: document.body, body: payload, anzeige: getPriceBreakdown().totalCents,
       sprache: gastSprache(), seite: 'start', rueckfall: buchen

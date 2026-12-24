@@ -12,8 +12,8 @@
  * rueckfall(grund) kommt hoechstens einmal und nur, solange kein Zahlversuch gesendet ist; danach
  * nie, auch nicht nach Netzfehler oder Neuladen, sonst droht eine doppelte Zahlung. Darum traegt
  * der Speicher den Vorgang, sobald ein Versuch hinausgeht (vorher leer), und nie eine Angabe zur
- * Person. Ungewiss heisst Pruefung, nie abgelehnt. Liegt der Vorgang bei der Bank, darf der Gast ihn
- * aufgeben; auch danach bleibt der Rueckfall gesperrt. Stil: ES5, wie booking.js.
+ * Person; die haelt js/zahlung-angaben.js. Ungewiss heisst Pruefung, nie abgelehnt. Liegt der Vorgang
+ * bei der Bank, darf der Gast ihn aufgeben; der Rueckfall bleibt gesperrt. Stil: ES5, wie booking.js.
  */
 (function () {
 'use strict';
@@ -44,12 +44,12 @@ var TEXTE = {
     bank: ['Ihre Zahlung ist noch nicht bestätigt', 'Haben Sie die Zahlung bei Ihrer Bank abgebrochen, können Sie neu beginnen. Ist die Zahlung doch schon freigegeben, erkennen wir das und schliessen Ihre Buchung ab.'],
     abgebrochen: ['Die Zahlung ist abgebrochen', 'Sie wurden nicht belastet. Falls Ihre Bank den Betrag reserviert hat, wird er wieder freigegeben. Sie können jetzt neu buchen.'],
     gebucht: ['Zahlung erfolgreich, Ihr Zimmer ist gebucht', 'Vielen Dank. Die Bestätigung erhalten Sie per E-Mail.'],
-    abgelehnt: ['Die Zahlung wurde abgelehnt', 'Sie wurden nicht belastet. Bitte versuchen Sie es mit einer anderen Karte, oder schreiben Sie uns für eine andere Zahlart.', 'Sie wurden nicht belastet, und es ist keine Buchung entstanden. Bitte suchen Sie neu, oder schreiben Sie uns für eine andere Zahlart.'],
+    abgelehnt: ['Die Zahlung wurde abgelehnt', 'Sie wurden nicht belastet. Bitte versuchen Sie es mit einer anderen Karte, oder schreiben Sie uns für eine andere Zahlart.', 'Sie wurden nicht belastet, und es ist keine Buchung entstanden. Bitte suchen Sie neu, oder schreiben Sie uns für eine andere Zahlart.', 'Sie wurden nicht belastet, und es ist keine Buchung entstanden. Ihre Angaben sind noch da: Bitte versuchen Sie es mit einer anderen Karte, oder schreiben Sie uns für eine andere Zahlart.'],
     nicht_verfuegbar: ['Das Zimmer ist nicht mehr verfügbar', 'Sie wurden nicht belastet, der reservierte Betrag wird freigegeben.'],
     klaerung: ['Wir schliessen Ihre Buchung ab', 'Zahlung eingegangen, die Bestätigung folgt per E-Mail, bitte nicht erneut buchen.'],
     geaendert: ['Das Angebot ist nicht mehr aktuell', 'Preis oder Verfügbarkeit hat sich geändert, bitte neu suchen. Sie wurden nicht belastet.'],
     fehler: ['Die Zahlung konnte nicht starten', 'Sie wurden nicht belastet, bitte neu suchen.'],
-    knopf: { andere: 'Andere Zahlart, zum Beispiel Twint', nochmals: 'Andere Karte verwenden', pruefen: 'Status prüfen', abbrechen: 'Abbrechen und neu beginnen', neu: 'Neu suchen', zu: 'Schliessen' },
+    knopf: { andere: 'Andere Zahlart, zum Beispiel Twint', nochmals: 'Andere Karte verwenden', pruefen: 'Status prüfen', abbrechen: 'Abbrechen und neu beginnen', neu: 'Neu suchen', wieder: 'Zurück zu Ihren Angaben', zu: 'Schliessen' },
     karte: 'Karte', nummer: 'Buchungsnummer', agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).', fragen: 'Fragen? Wir helfen gerne:', impressum: 'Kontakt', locale: 'de-DE'
   },
   en: {
@@ -58,12 +58,12 @@ var TEXTE = {
     bank: ['Your payment is not confirmed yet', 'If you cancelled the payment at your bank, you can start again. If the payment has been approved after all, we will notice and complete your booking.'],
     abgebrochen: ['The payment has been cancelled', 'You have not been charged. If your bank has reserved the amount, it will be released. You can book again now.'],
     gebucht: ['Payment successful, your room is booked', 'Thank you. You will receive the confirmation by email.'],
-    abgelehnt: ['The payment was declined', 'You have not been charged. Please try another card, or write to us for another way to pay.', 'You have not been charged and no booking was made. Please search again, or write to us for another way to pay.'],
+    abgelehnt: ['The payment was declined', 'You have not been charged. Please try another card, or write to us for another way to pay.', 'You have not been charged and no booking was made. Please search again, or write to us for another way to pay.', 'You have not been charged and no booking was made. Your details are still here: please try another card, or write to us for another way to pay.'],
     nicht_verfuegbar: ['The room is no longer available', 'You have not been charged, the reserved amount will be released.'],
     klaerung: ['We are completing your booking', 'Payment received, the confirmation will follow by email, please do not book again.'],
     geaendert: ['This offer is no longer up to date', 'The price or availability has changed, please search again. You have not been charged.'],
     fehler: ['The payment could not start', 'You have not been charged, please search again.'],
-    knopf: { andere: 'Another way to pay, for example Twint', nochmals: 'Use another card', pruefen: 'Check status', abbrechen: 'Cancel and start again', neu: 'Search again', zu: 'Close' },
+    knopf: { andere: 'Another way to pay, for example Twint', nochmals: 'Use another card', pruefen: 'Check status', abbrechen: 'Cancel and start again', neu: 'Search again', wieder: 'Back to your details', zu: 'Close' },
     karte: 'Card', nummer: 'Booking number', agb: 'Our terms and conditions apply.', fragen: 'Questions? We are happy to help:', impressum: 'Contact', locale: 'en-US'
   }
 };
@@ -114,9 +114,7 @@ function gueltig(z) {
 function merken(vorgang, betrag, waehrung) {
   return schreiben({ v: 1, vorgang: vorgang, sitzung: auftrag.sitzung, haus: HAUS, betrag: betrag, waehrung: waehrung, zeit: jetzt(), gemeldet: false });
 }
-function schreiben(z) {
-  try { window.localStorage.setItem(SCHLUESSEL, JSON.stringify(z)); return true; } catch (e) { return false; }
-}
+function schreiben(z) { try { window.localStorage.setItem(SCHLUESSEL, JSON.stringify(z)); return true; } catch (e) { return false; } }
 // Nur was wirklich im Speicher steht: zwei Tabs sehen so denselben Vorgang.
 function lesen() {
   var z = null;
@@ -158,6 +156,8 @@ function texte() {
   return TEXTE[String(s || '').slice(0, 2).toLowerCase()] || TEXTE.en;
 }
 
+function angaben(was) { try { return !!window.amZahlungAngaben[was](); } catch (e) { return false; } }
+
 function bauen(art, klasse, inhalt) {
   var el = document.createElement(art);
   if (klasse) el.className = klasse;
@@ -185,6 +185,12 @@ function schliessen() {
   grund = auftrag = frage = null;
   try { if (vorherFokus && vorherFokus.focus) vorherFokus.focus(); } catch (e) { /* Element weg */ }
 }
+// Nach der Rueckkehr von der Bank steht hinter dem Dialog kein Formular: neu geladen kommt es wieder.
+function beenden(neu) {
+  var fehlt = !auftrag && /^abge/.test(sicht()) && angaben('da');
+  schliessen();
+  if (neu || fehlt) window.location.reload();
+}
 // Der Vorgang ist sicher nicht belastet und der Gast ist fertig damit; die Sitzung bleibt. Nach einem
 // Abbruch bleibt auch der Betrag: daran erkennt beginnen(), dass der Rueckfall gesperrt ist.
 function vergessen() {
@@ -203,7 +209,7 @@ function knopf(name) {
     else if (name === 'nochmals') formular();
     else if (name === 'pruefen') pruefen(frage.vorgang);
     else if (name === 'abbrechen') aufgeben();
-    else { schliessen(); if (name === 'neu') window.location.reload(); }
+    else beenden(name !== 'zu');
   });
   return k;
 }
@@ -212,20 +218,28 @@ function sperren(welche, zu) {
   Array.prototype.forEach.call(grund.querySelectorAll('button'), function (k) { if (welche.test(k.getAttribute('data-knopf'))) k.disabled = zu; });
 }
 
-// `mehr`: zweit (zweiter Text), knoepfe, nummer der Buchung, kontakt.
+// Titel und Text im stehenden Dialog wechseln, waehrend eine Antwort aussteht.
+function sagen(name) {
+  var teile = grund.children[1].children;
+  teile[0].textContent = texte()[name][0]; teile[1].textContent = texte()[name][1];
+  grund.scrollTop = 0;
+}
+
+// `mehr`: text (2 oder 3 statt 1), knoepfe, nummer der Buchung, kontakt.
 function zeigen(ansicht, mehr) {
   var a = ANSICHTEN[ansicht], m = mehr || {}, w = texte(), dialog = bauen('div', 'amzd'), zu = knopf('zu'), p;
   function dazu(art, klasse, inhalt) { return dialog.appendChild(bauen(art, klasse, inhalt)); }
   function verweis(ziel, inhalt) { var l = p.appendChild(bauen('a', '', inhalt)); l.href = ziel; l.rel = 'noopener'; return l; }
   if (!grund) vorherFokus = document.activeElement;
   if (auftrag) auftrag.laeuft = false;
+  if (ansicht === 'gebucht' || ansicht === 'klaerung') angaben('vergessen');
   abraeumen();
   grund = bauen('div', 'amzd-grund'); grund.setAttribute('data-ansicht', ansicht);
   [['role', 'dialog'], ['aria-modal', 'true'], ['aria-labelledby', 'amzdTitel'], ['aria-describedby', 'amzdText']]
     .forEach(function (x) { dialog.setAttribute(x[0], x[1]); });
   dialog.tabIndex = -1; dialog.style.borderTopColor = a.farbe;
   dazu('h2', '', w[ansicht][0]).id = 'amzdTitel';
-  p = dazu('p', '', w[ansicht][m.zweit ? 2 : 1]);
+  p = dazu('p', '', w[ansicht][m.text || 1]);
   p.id = 'amzdText'; p.setAttribute('aria-live', 'polite');
   if (m.nummer) dazu('p', 'amzd-klein', w.nummer + ' ' + m.nummer);
   if (ansicht === 'zahlen') dazu('div', 'amzd-feld');  // hier sitzt das Drop-in
@@ -242,7 +256,7 @@ function zeigen(ansicht, mehr) {
   zu.className += ' amzd-x'; zu.textContent = '×'; zu.setAttribute('aria-label', w.knopf.zu);
   dialog.appendChild(zu);
   [bauen('style', '', STIL), dialog].forEach(function (el) { grund.appendChild(el); });
-  grund.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !(auftrag && auftrag.laeuft)) schliessen(); });
+  grund.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !(auftrag && auftrag.laeuft)) beenden(); });
   ((auftrag && auftrag.behaelter) || document.body).appendChild(grund);
   dialog.focus();
 }
@@ -253,6 +267,7 @@ function rueckfallen(warum) {
   var a = auftrag;
   if (a.gesendet || a.gesperrt) { zeigen('fehler'); return; }
   melden('zahlung_drin_rueckfall', { step: warum });
+  angaben('vergessen');
   schliessen();
   if (a.rueckfall) a.rueckfall(warum);
 }
@@ -273,7 +288,7 @@ function naechster() {
 
 function beginnen() {
   var a = auftrag, alt = lesen(), body = {}, meiner;
-  zeigen('zahlen', { zweit: true, knoepfe: [] });  // welche Zahlarten es gibt, sagt erst start
+  zeigen('zahlen', { text: 2, knoepfe: [] });  // welche Zahlarten es gibt, sagt erst start
   meiner = lauf;
   a.gesperrt = !!alt && !alt.gemeldet && alt.betrag > 0;
   try { a.sitzung = alt && !alt.gemeldet ? alt.sitzung : uuid(); } catch (e) { rueckfallen('browser'); return; }
@@ -320,7 +335,7 @@ function formular() {
   var a = auftrag, d = a.start, arten = d.methoden.paymentMethods || [], art = arten[0], meiner, dialog;
   var twint = arten.some(function (m) { return m.type === 'twint'; });
   arten.forEach(function (m) { if (m.type === 'scheme') m.name = texte().karte; });  // das Konto nennt sie immer "Cards"
-  zeigen('zahlen', { zweit: true, knoepfe: a.gesendet || a.gesperrt || twint ? [] : null });
+  zeigen('zahlen', { text: 2, knoepfe: a.gesendet || a.gesperrt || twint ? [] : null });
   meiner = lauf;
   dialog = grund.children[1];
   function bereit() {
@@ -358,6 +373,7 @@ function bezahlen(zustand, actions) {
   a.versuche += 1;
   frage = { vorgang: d.vorgang, nr: 0, zweifel: 0 };
   sperren(/^(andere|zu)$/, true);
+  sagen('pruefung');  // die Antwort dauert Sekunden, der Gast soll sofort etwas lesen
   DATEN.forEach(function (k) { if (zustand.data[k] !== undefined) daten[k] = zustand.data[k]; });
   melden('zahlung_drin_gesendet');
   senden('zahlen', { vorgang: d.vorgang, sitzung: a.sitzung, daten: daten }, ANTWORT_MS).then(function (x) {
@@ -382,8 +398,8 @@ function ausgang(d) {
     vergessen();  // geklaert ist ein frueherer Versuch oder der eines anderen Tabs, jetzt kommt der eigene
     if (a.start) formular(); else naechster();
   } else if (e === 'nicht_verfuegbar') zeigen(e);
-  else if (frage.aufgegeben) { vergessen(); frage = null; zeigen('abgebrochen'); }
-  else { melden('zahlung_drin_abgelehnt'); zeigen(e, zuEnde ? { zweit: true, knoepfe: ['neu'] } : null); }
+  else if (frage.aufgegeben) { vergessen(); frage = null; zeigen('abgebrochen', !a && angaben('da') ? { knoepfe: ['wieder'] } : null); }
+  else { melden('zahlung_drin_abgelehnt'); zeigen(e, !zuEnde ? null : angaben('da') ? { text: 3, knoepfe: ['wieder'] } : { text: 2, knoepfe: ['neu'] }); }
   return true;
 }
 
@@ -408,7 +424,7 @@ function pruefen(vorgang, spaet) {
   if (spaet) spaeter(0); else fragen();
 }
 function spaeter(mindestens) {
-  if (frage.nr >= ABSTAENDE_S.length && !mindestens) { if (sicht() !== 'bank') zeigen('pruefung', { zweit: true, knoepfe: ['pruefen'], kontakt: true }); return; }
+  if (frage.nr >= ABSTAENDE_S.length && !mindestens) { if (sicht() !== 'bank') zeigen('pruefung', { text: 2, knoepfe: ['pruefen'], kontakt: true }); return; }
   wecker(fragen, Math.max(mindestens, (ABSTAENDE_S[frage.nr] || 0) * 1000));
   frage.nr += 1;
 }
@@ -449,13 +465,14 @@ function aufgeben() {
   function weiter() {
     f.nr = f.zweifel = 0;
     sperren(/^(abbrechen|pruefen)$/, false);
+    sagen(sicht());
     if (document.activeElement === dialog) dialog.children[2].focus();
     spaeter(0);
   }
   if (!z) { pruefen(f.vorgang); return; }
   wecker(null); meiner = lauf += 1;  // eine Abfrage, die noch unterwegs ist, zaehlt nicht mehr
   f.aufgegeben = true;
-  sperren(/^(abbrechen|pruefen)$/, true); dialog.focus();
+  sperren(/^(abbrechen|pruefen)$/, true); sagen('pruefung'); dialog.focus();
   senden('stand', { vorgang: f.vorgang, sitzung: z.sitzung, abbrechen: true }, ANTWORT_MS).then(function (x) {
     if (meiner !== lauf) return;
     if (x.status === 200) { if (ausgang(x.daten)) return; beiDerBank(x.daten); }
