@@ -39,6 +39,7 @@ var MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug
 var VERSUCHE = 3;   // Abrufe der Vorauswahl hoechstens
 var letzte = 0;     // Nummer der letzten Datumswahl; aeltere Antworten verfallen
 var offen = null;   // Teile der Karte mit der letzten Datumswahl
+var wieder = null;  // Auswahl der letzten Zahlung nach Ablehnung, Zurueck oder Neuladen
 
 function el(tag, cls, text) {
   var e = document.createElement(tag);
@@ -159,6 +160,17 @@ function zeige(teile, angebot, anreise, abreise, knopf, daten) {
   preis(teile, angebot, anreise, abreise, r, 'sofort_datum');
 }
 
+// Die Auswahl der letzten Zahlung antippen wie der Gast: frischer Preis, belegt bleibt belegt.
+function wiederholen(karten) {
+  try { wieder = window.amZahlungAngaben.holen('sofort'); } catch (e) { wieder = null; }
+  wieder = wieder && wieder.auswahl;
+  for (var i = 0; wieder && i < karten.length; i++) {
+    var nr = karten[i].angebot.id === wieder.angebot ? karten[i].tage.indexOf(wieder.tag) : -1;
+    if (nr >= 0) { karten[i].teile.knoepfe[nr].click(); return; }
+  }
+  wieder = null;
+}
+
 // Preis und Formular nach einem Tipp (sofort_datum, select_offer) oder der Vorauswahl.
 function preis(teile, angebot, anreise, abreise, r, name) {
   leeren(teile.hinweis);
@@ -214,6 +226,7 @@ function raten(teile, auswahl, r) {
     gruppe.appendChild(b);
   });
   oeffne(teile, auswahl, r.zahlung);
+  if (wieder && wieder.rate === flex.ratePlanId) { knoepfe[0].click(); }
 }
 
 // zahlung ist das Feld der Angebotsantwort (Zahlung in der Seite); fehlt es, fehlt es auch hier.
@@ -240,6 +253,9 @@ function waehler(angebot, teile, anreise, knopf) {
     holen(url, function (status, daten) {
       if (nr !== letzte) { return; }
       zeige(teile, angebot, anreise, abreise, knopf, status >= 200 && status < 300 ? daten : null);
+      if (!wieder) { return; }
+      wieder = null;
+      try { teile.preis.scrollIntoView({ block: 'start' }); } catch (e) { /* nur Komfort */ }
     });
   };
 }
@@ -396,6 +412,7 @@ function start() {
     if (kopf) { kopf.parentNode.removeChild(kopf); }
   } else { gezeigt[0].kopf = kopf; }
   laden(gezeigt, pid);
+  wiederholen(gezeigt);
 }
 
 // Alle Skripte laden mit defer; gestartet wird erst, wenn auch Kern, Formular und
