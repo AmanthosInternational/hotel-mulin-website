@@ -3,8 +3,8 @@
  * Betrag rechnet der Server, gebucht wird erst nach der Zahlung.
  *
  *   moeglich(antwortAngebote)      true, wenn die Angebotsantwort zuoberst zahlung: 'drin' traegt
- *   einrichten({ api, ereignis, kontakt })  einmal je Seite; nimmt ?zahlung=<vorgang> und einen offenen Vorgang auf;
- *     kontakt { postfach, telefon } des Hotels, ohne ihn verweisen die Ansichten auf das Impressum
+ *   einrichten({ api, ereignis, kontakt, haeuser, verweise, texte })  einmal je Seite; nimmt ?zahlung=<vorgang> und einen offenen
+ *     Vorgang auf. kontakt { postfach, telefon }, sonst das Impressum; der Rest nur, wo er von HAEUSER, VERWEISE, TEXTE abweicht
  *   starten({ behaelter, body, anzeige, sprache, seite, rueckfall, ereignis })
  *     body wie fuer /api/bookings, anzeige der gezeigte Endbetrag in Rappen (ganze Zahl),
  *     seite 'start' oder 'sofort', behaelter ohne transform (Vorgabe body des Dokuments).
@@ -20,7 +20,7 @@
 
 var SCHLUESSEL = 'amZahlungDrin.v1';
 var FELDER = ['v', 'vorgang', 'sitzung', 'haus', 'betrag', 'waehrung', 'zeit', 'gemeldet'];
-var HAUS = 'MUBRIG';
+var HAEUSER = ['MUBRIG'], VERWEISE = { en: { agb: './agb.html', impressum: './impressum.html' } };  // en gilt, wo eine Sprache fehlt
 var DROPIN_VERSION = '6.51.0';
 var SDK = 'https://checkoutshopper-{umgebung}.cdn.adyen.com/checkoutshopper/sdk/' + DROPIN_VERSION + '/adyen.';
 var SRI_JS = 'sha384-EFT0bF9tyBZv3DKWj/UtxTZxwtbVjcE2dd8DvLYf6Tl2nLKr0nvDClmTtE6YRlYh';
@@ -50,7 +50,8 @@ var TEXTE = {
     geaendert: ['Das Angebot ist nicht mehr aktuell', 'Preis oder Verfügbarkeit hat sich geändert, bitte neu suchen. Sie wurden nicht belastet.'],
     fehler: ['Die Zahlung konnte nicht starten', 'Sie wurden nicht belastet, bitte neu suchen.'],
     knopf: { andere: 'Andere Zahlart, zum Beispiel Twint', nochmals: 'Andere Karte verwenden', pruefen: 'Status prüfen', abbrechen: 'Abbrechen und neu beginnen', neu: 'Neu suchen', wieder: 'Zurück zu Ihren Angaben', zu: 'Schliessen' },
-    karte: 'Karte', nummer: 'Buchungsnummer', agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).', fragen: 'Fragen? Wir helfen gerne:', impressum: 'Kontakt', locale: 'de-DE'
+    karte: 'Karte', nummer: 'Buchungsnummer', agb: 'Es gelten unsere Allgemeinen Geschäftsbedingungen (AGB).', datenschutz: 'Datenschutzerklärung', fragen: 'Fragen? Wir helfen gerne:', impressum: 'Kontakt', locale: 'de-DE',
+    app: { bank: { 1: 'Haben Sie die Zahlung in der App abgebrochen, können Sie neu beginnen. Ist die Zahlung doch schon freigegeben, erkennen wir das und schliessen Ihre Buchung ab.' }, abgebrochen: { 1: 'Haben Sie die Zahlung in der App doch noch freigegeben, geht der Betrag an Sie zurück. Sie können jetzt neu buchen.' }, abgelehnt: { 1: 'Sie wurden nicht belastet. Bitte versuchen Sie es nochmals oder wählen Sie eine andere Zahlart.', 3: 'Sie wurden nicht belastet, und es ist keine Buchung entstanden. Ihre Angaben sind noch da: Bitte versuchen Sie es nochmals, oder schreiben Sie uns für eine andere Zahlart.' }, nicht_verfuegbar: { 1: 'Es ist keine Buchung entstanden, der freigegebene Betrag geht an Sie zurück.' }, knopf: { nochmals: 'Andere Zahlart wählen' } }
   },
   en: {
     zahlen: ['Secure payment', 'Total {betrag}. Your booking is only made once the payment has gone through.', 'We are preparing the payment.'],
@@ -64,10 +65,10 @@ var TEXTE = {
     geaendert: ['This offer is no longer up to date', 'The price or availability has changed, please search again. You have not been charged.'],
     fehler: ['The payment could not start', 'You have not been charged, please search again.'],
     knopf: { andere: 'Another way to pay, for example Twint', nochmals: 'Use another card', pruefen: 'Check status', abbrechen: 'Cancel and start again', neu: 'Search again', wieder: 'Back to your details', zu: 'Close' },
-    karte: 'Card', nummer: 'Booking number', agb: 'Our terms and conditions apply.', fragen: 'Questions? We are happy to help:', impressum: 'Contact', locale: 'en-US'
+    karte: 'Card', nummer: 'Booking number', agb: 'Our terms and conditions apply.', datenschutz: 'Privacy policy', fragen: 'Questions? We are happy to help:', impressum: 'Contact', locale: 'en-US',
+    app: { bank: { 1: 'If you cancelled the payment in the app, you can start again. If the payment has been approved after all, we will notice and complete your booking.' }, abgebrochen: { 1: 'If you approved the payment in the app after all, the amount will be returned to you. You can book again now.' }, abgelehnt: { 1: 'You have not been charged. Please try again or choose another way to pay.', 3: 'You have not been charged and no booking was made. Your details are still here: please try again, or write to us for another way to pay.' }, nicht_verfuegbar: { 1: 'No booking was made, the approved amount will be returned to you.' }, knopf: { nochmals: 'Choose another way to pay' } }
   }
 };
-
 // Je Ansicht Knoepfe, Kontakt, Farbe, und ob das Schliessen den Vorgang vergisst: nur, wenn er
 // sicher nicht belastet ist. Waehrend ein Versuch laeuft, laesst sich nichts schliessen.
 var ANSICHTEN = {
@@ -86,18 +87,19 @@ var ANSICHTEN = {
 var STIL = '.amzd-grund{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100000;display:flex;padding:12px;overflow:auto;background:rgba(0,0,0,.55)}' +
   '.amzd{position:relative;box-sizing:border-box;width:100%;max-width:480px;margin:auto;padding:28px 16px 20px;background:#fff;color:#2C2C2C;border-top:6px solid;border-radius:12px;font-family:var(--font-body,sans-serif);text-align:center;outline:none}' +
   '.amzd>h2{margin:0 36px 12px;font-size:1.35rem;line-height:1.3;color:#2C2C2C;font-family:var(--font-heading,inherit)}' +
-  '.amzd>p{margin:0 0 12px;font-size:1rem;line-height:1.5;color:#2C2C2C}.amzd>.amzd-klein{font-size:.875rem;color:#595959}.amzd-klein a{color:inherit;text-decoration:underline}' +
+  '.amzd>p{margin:0 0 12px;font-size:1rem;line-height:1.5;color:#2C2C2C}.amzd>.amzd-klein{font-size:.875rem;color:#595959}.amzd-klein a{color:inherit;text-decoration:underline}.amzd-klein a+a{display:block}' +
   '.amzd-knopf{display:block;box-sizing:border-box;width:100%;min-height:48px;margin:0 0 10px;padding:10px 16px;border:1px solid #767676;border-radius:8px;background:#fff;color:#2C2C2C;font:inherit;font-weight:600;cursor:pointer}' +
   '.amzd-knopf[disabled]{opacity:.5;cursor:default}.amzd-feld{margin:0 0 16px;text-align:left}' +
   '.amzd-x{position:absolute;top:6px;right:6px;width:44px;min-height:44px;margin:0;padding:0;border:0;font-size:1.6rem;font-weight:400;line-height:1}' +
   '.amzd-knopf:focus-visible,.amzd-klein a:focus-visible{outline:3px solid #1D4ED8;outline-offset:2px}';
 
-var haken = null;        // { api, ereignis, kontakt } aus einrichten()
+var haken = null;        // Werte aus einrichten(), ergaenzt um die Vorgabe
 var auftrag = null;      // laufendes starten(): Optionen, Sitzung, Antwort von start, Zahl der Versuche
 var frage = null;        // Vorgang, dessen Ausgang wir erfragen
 var ausBank = null;      // Ergebnis der Bank, bis der Server es hat: { vorgang, details, nr }; nie im Speicher
 var sdk = null;          // Versprechen: Skript und Stil sind da
 var grund = null, dropin = null, vorherFokus = null, uhr = null;  // Dialog im Dokument und was daran haengt
+var app = false;         // zuletzt wurde in einer App bezahlt (Twint), nicht mit Karte
 var lauf = 0;            // macht Antworten auf ueberholte Schritte wirkungslos
 
 function jetzt() { return new Date().getTime(); }
@@ -106,13 +108,13 @@ function ganz(n) { return typeof n === 'number' && isFinite(n) && Math.floor(n) 
 function passt(wert, form) { return typeof wert === 'string' && form.test(wert); }
 function gueltig(z) {
   return !!z && typeof z === 'object' && Object.keys(z).sort().join() === FELDER.slice().sort().join() && z.v === 1 &&
-    (z.vorgang === '' || passt(z.vorgang, UUID)) && passt(z.sitzung, UUID) && z.haus === HAUS && ganz(z.betrag) &&
+    (z.vorgang === '' || passt(z.vorgang, UUID)) && passt(z.sitzung, UUID) && haken.haeuser.indexOf(z.haus) >= 0 && ganz(z.betrag) &&
     passt(z.waehrung, /^[A-Z]{3}$/) && ganz(z.zeit) && z.zeit <= jetzt() + 60000 && typeof z.gemeldet === 'boolean';
 }
 
-// Schreibt den Zustand; vorgang bleibt leer, bis ein Zahlversuch hinausgeht.
+// Schreibt den Zustand; vorgang bleibt leer, bis ein Zahlversuch hinausgeht, haus ist immer ein eigenes.
 function merken(vorgang, betrag, waehrung) {
-  return schreiben({ v: 1, vorgang: vorgang, sitzung: auftrag.sitzung, haus: HAUS, betrag: betrag, waehrung: waehrung, zeit: jetzt(), gemeldet: false });
+  return schreiben({ v: 1, vorgang: vorgang, sitzung: auftrag.sitzung, haus: haken.haeuser[Math.max(0, haken.haeuser.indexOf(auftrag.haus))], betrag: betrag, waehrung: waehrung, zeit: jetzt(), gemeldet: false });
 }
 function schreiben(z) { try { window.localStorage.setItem(SCHLUESSEL, JSON.stringify(z)); return true; } catch (e) { return false; } }
 // Nur was wirklich im Speicher steht: zwei Tabs sehen so denselben Vorgang.
@@ -149,15 +151,18 @@ function senden(weg, body, ms) {
 }
 
 // ---- Dialog ----
-
+function mischen(vorgabe, neu) {  // eine Kopie; eine neue Sprache beginnt mit Englisch
+  var w = JSON.parse(JSON.stringify(vorgabe));
+  Object.keys(neu || {}).forEach(function (k) { if (neu[k] != null) w[k] = typeof neu[k] === 'object' ? mischen(w[k] || w.en || {}, neu[k]) : neu[k]; });
+  return w;
+}
 function texte() {
   var s = auftrag && auftrag.sprache;
   try { s = s || (typeof window.getLang === 'function' && window.getLang()) || document.documentElement.lang; } catch (e) { /* egal */ }
-  return TEXTE[String(s || '').slice(0, 2).toLowerCase()] || TEXTE.en;
+  s = haken.texte[String(s || '').slice(0, 2).toLowerCase()] || haken.texte.en;
+  return app ? mischen(s, s.app) : s;
 }
-
 function angaben(was) { try { return !!window.amZahlungAngaben[was](); } catch (e) { return false; } }
-
 function bauen(art, klasse, inhalt) {
   var el = document.createElement(art);
   if (klasse) el.className = klasse;
@@ -227,7 +232,7 @@ function sagen(name) {
 
 // `mehr`: text (2 oder 3 statt 1), knoepfe, nummer der Buchung, kontakt.
 function zeigen(ansicht, mehr) {
-  var a = ANSICHTEN[ansicht], m = mehr || {}, w = texte(), dialog = bauen('div', 'amzd'), zu = knopf('zu'), p;
+  var a = ANSICHTEN[ansicht], m = mehr || {}, w = texte(), v = haken.verweise[w.locale.slice(0, 2)] || haken.verweise.en, dialog = bauen('div', 'amzd'), zu = knopf('zu'), p;
   function dazu(art, klasse, inhalt) { return dialog.appendChild(bauen(art, klasse, inhalt)); }
   function verweis(ziel, inhalt) { var l = p.appendChild(bauen('a', '', inhalt)); l.href = ziel; l.rel = 'noopener'; return l; }
   if (!grund) vorherFokus = document.activeElement;
@@ -244,14 +249,14 @@ function zeigen(ansicht, mehr) {
   if (m.nummer) dazu('p', 'amzd-klein', w.nummer + ' ' + m.nummer);
   if (ansicht === 'zahlen') dazu('div', 'amzd-feld');  // hier sitzt das Drop-in
   (m.knoepfe || a.knoepfe).forEach(function (name) { dialog.appendChild(knopf(name)); });
-  if (ansicht === 'zahlen') { p = dazu('p', 'amzd-klein'); verweis('./agb.html', w.agb).target = '_blank'; }
+  if (ansicht === 'zahlen') { p = dazu('p', 'amzd-klein'); ['agb', 'datenschutz'].forEach(function (n) { if (v[n]) verweis(v[n], w[n]).target = '_blank'; }); }
   if (a.kontakt || m.kontakt) {
     p = dazu('p', 'amzd-klein', w.fragen + ' ');
     if (haken.kontakt) {
       verweis('mailto:' + haken.kontakt.postfach, haken.kontakt.postfach);
       p.appendChild(bauen('span', '', ', '));
       verweis('tel:' + haken.kontakt.telefon.replace(/ /g, ''), haken.kontakt.telefon).style.whiteSpace = 'nowrap';
-    } else verweis('./impressum.html', w.impressum).target = '_blank';
+    } else verweis(v.impressum, w.impressum).target = '_blank';
   }
   zu.className += ' amzd-x'; zu.textContent = '×'; zu.setAttribute('aria-label', w.knopf.zu);
   dialog.appendChild(zu);
@@ -262,7 +267,6 @@ function zeigen(ansicht, mehr) {
 }
 
 // ---- Vor dem ersten Zahlversuch ----
-
 function rueckfallen(warum) {
   var a = auftrag;
   if (a.gesendet || a.gesperrt) { zeigen('fehler'); return; }
@@ -274,7 +278,7 @@ function rueckfallen(warum) {
 
 function starten(o) {
   if (grund) return;
-  auftrag = { behaelter: o.behaelter, body: o.body, anzeige: o.anzeige, sprache: o.sprache, seite: o.seite,
+  auftrag = { behaelter: o.behaelter, body: o.body, haus: (o.body || {}).propertyId, anzeige: o.anzeige, sprache: o.sprache, seite: o.seite,
     rueckfall: o.rueckfall, ereignis: o.ereignis, gesendet: false, gesperrt: false, laeuft: false, versuche: 0 };
   if (!haken) { rueckfallen('aufruf'); return; }
   naechster();
@@ -361,7 +365,6 @@ function formular() {
 }
 
 // ---- Ab dem ersten Zahlversuch ----
-
 function bezahlen(zustand, actions) {
   var a = auftrag, d = a.start, meiner = lauf, daten = {}, da = lesen();
   if (a.laeuft) return;
@@ -388,9 +391,10 @@ function bezahlen(zustand, actions) {
   }, function () { if (meiner === lauf) pruefen(d.vorgang, true); });
 }
 
-// Zeigt einen endgueltigen Ausgang; false heisst: noch keiner, weiter fragen.
+// Zeigt einen endgueltigen Ausgang; false heisst: noch keiner, weiter fragen. zahlart steht nur da, wo es keine Karte ist.
 function ausgang(d) {
   var e = d.ergebnis, a = auftrag, zuEnde = !a || a.versuche >= VERSUCHE_MAX;
+  app = !!d.zahlart;
   if (e === 'gebucht' && passt(d.buchung, /^[A-Za-z0-9-]{1,40}$/)) gebucht(d.buchung);
   else if (e === 'klaerung') zeigen('klaerung');
   else if (e !== 'abgelehnt' && e !== 'nicht_verfuegbar') return false;
@@ -481,7 +485,6 @@ function aufgeben() {
 }
 
 // ---- Rueckkehr und naechster Besuch ----
-
 function parameter(name) {
   var m = new RegExp('[?&]' + name + '=([^&]*)').exec(window.location.search);
   try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return m[1]; }
@@ -499,7 +502,7 @@ function aufnehmen() {
 
 function einrichten(o) {
   var erstes = haken === null;
-  haken = o || {};
+  haken = mischen({ verweise: VERWEISE, texte: TEXTE }, o); haken.haeuser = [].concat((o || {}).haeuser || HAEUSER);
   if (!erstes) return;
   // Verlaesst der Fokus den Dialog, kommt er zurueck; die Kartenfelder sind Rahmen im Dialog.
   document.addEventListener('focusin', function (e) {
